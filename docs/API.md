@@ -206,15 +206,6 @@ must be cleared before the next one counts; surplus carries into the next phase 
 when it is measured by the same metric. `hooks.missions` overrides the chain, which is
 how a test exercises a shape the shipped content does not contain.
 
-A phase may also carry **`revise: { at, brief?, metric?, goal? }`** (1.25.2): an
-authored beat that `update()` fires **once**, `at` seconds into the phase, through
-`revisePhase()`. It is a one-shot keyed `index:phase`, cleared by `start()` and by
-entering a new mission, so a beat whose clock has passed never re-applies over a
-scripted revision that came after it. An invalid beat changes nothing and is not
-marked fired, so a typo in content stays visible. LAST LIGHT's third phase ships one:
-after 20 s of waiting it becomes *hold the roof* on `defences`, and the count restarts
-from zero.
-
 `revisePhase({ brief, metric, goal })` lets a live beat rewrite the objective the
 player is **already** being measured against — "hold the line" becomes "reach the
 van" without waiting for the next phase. Only the fields you pass change; the

@@ -109,22 +109,13 @@ async function main() {
     // A set-piece is cleared one phase at a time; a plain mission is one phase.
     const phases = phasesOf(m);
     for (let pi = 0; pi < phases.length; pi++) {
+      const p = phases[pi];
       ok(`mission ${i + 1} "${m.title}" is on phase ${pi + 1}/${phases.length}`,
         campaign.phase === pi, `phase is ${campaign.phase}`);
-      // Step the LIVE phase, not the authored one. An authored beat can rewrite the
-      // objective mid-phase (m18 phase 3 becomes `defences` at 20 s), and the walk
-      // has to follow the objective the player is actually being measured against —
-      // otherwise this walker would keep feeding a metric the phase no longer counts
-      // and prove a chain that cannot be played.
-      let guard = 0;
-      while (campaign.active && !campaign.done && campaign.index === i && campaign.phase === pi) {
-        const live = campaign.currentPhase;
-        // The engine checks the goal in update(), not in bump(), so a frame is what
-        // turns a reached goal into a completed mission — exactly as in play.
-        if (timeMetrics.has(live.metric)) campaign.update(Math.min(1, live.goal - campaign.progress));
-        else { campaign.bump(live.metric, live.goal); campaign.update(0); }
-        if (++guard > 400) break;
-      }
+      // The engine checks the goal in update(), not in bump(), so a frame is what
+      // turns a reached goal into a completed mission — exactly as in play.
+      if (timeMetrics.has(p.metric)) campaign.update(p.goal);
+      else { campaign.bump(p.metric, p.goal); campaign.update(0); }
     }
     expectedRewards.push(m.reward);
     // The mission cleared and the hand-off is scheduled; let it run.
@@ -364,84 +355,6 @@ async function main() {
   finished.start(); finished.bump('kills', 1); finished.update(0); await flush();
   ok('a finished campaign refuses a revision', finished.done && finished.revisePhase({ goal: 5 }) === false,
     `done ${finished.done}`);
-
-  // ---- 7. an AUTHORED beat: content asks for a revision on a clock -------
-  // 1.25.1 shipped `revisePhase()`, but only code could call it — no shipped
-  // mission triggered a beat, so the roadmap's open item was still open. A phase
-  // can now carry `revise: { at, brief?, metric?, goal? }`, and `update()` fires it
-  // once, `at` seconds into the phase.
-  const beatPhases = [];
-  for (const m of MISSIONS) phasesOf(m).forEach((p, i) => { if (p && p.revise) beatPhases.push({ m, p, i }); });
-  ok('a shipped mission carries an authored beat (the roadmap\'s open item)',
-    beatPhases.length >= 1,
-    'no phase in MISSIONS declares a `revise` beat, so a beat is still reachable only from code');
-  ok('the authored beat swaps the METRIC, which is the guard the roadmap named',
-    beatPhases.length >= 1 && beatPhases[0].p.revise.metric && beatPhases[0].p.revise.metric !== beatPhases[0].p.metric,
-    beatPhases.length ? `beat metric ${beatPhases[0].p.revise.metric} vs phase metric ${beatPhases[0].p.metric}` : 'no beat');
-  ok('the authored beat names a clock, so it fires without a phase boundary',
-    beatPhases.length >= 1 && Number.isFinite(beatPhases[0].p.revise.at) && beatPhases[0].p.revise.at > 0,
-    beatPhases.length ? `at ${beatPhases[0].p.revise.at}` : 'no beat');
-
-  // Behaviour, on a synthetic mission so this does not depend on walking to m18.
-  const beatLines = [];
-  const bhud = { banner() {}, setObjective(t, s) { beatLines.push(t + ' | ' + s); } };
-  const bc = new Campaign({ stepDelay: 0, hud: bhud, missions: [
-    { id: 'bt', title: 'BEAT', brief: 'b', reward: 5, phases: [
-      { brief: 'wait', metric: 'seconds', goal: 60,
-        revise: { at: 20, brief: 'hold', metric: 'defences', goal: 2 } }] }] });
-  const bcRewards = [];
-  bc.onReward = (r) => bcRewards.push(r);
-  // `live()` never throws when the campaign has already ended, so a mutation that
-  // makes the beat finish the mission is reported as a named failure, not a crash.
-  const live = (c) => c.currentPhase || {};
-  bc.start();
-  bc.update(19);
-  ok('before its clock the phase is still the authored one',
-    live(bc).metric === 'seconds' && live(bc).brief === 'wait',
-    `metric ${live(bc).metric}, brief ${live(bc).brief}`);
-  ok('19 s of the 60 s phase are counted', Math.abs(bc.progress - 19) < 1e-9, `progress ${bc.progress}`);
-  bc.update(1);
-  ok('a swapped metric starts the new objective from zero', bc.progress === 0, `progress ${bc.progress}`);
-  ok('at 20 s the authored beat has fired',
-    live(bc).metric === 'defences' && live(bc).brief === 'hold',
-    `metric ${live(bc).metric}, brief ${live(bc).brief}`);
-  ok('the HUD was repainted with the revised objective',
-    beatLines.some((l) => l.includes('hold')), 'no objective line carried "hold"');
-  bc.bump('defences', 1); bc.update(0);
-  ok('the beat fires once — a later frame does not reset the new progress',
-    live(bc).metric === 'defences' && bc.progress === 1,
-    `metric ${live(bc).metric}, progress ${bc.progress}`);
-  ok('the authored mission table is not mutated by the beat',
-    phasesOf(bc.missions[0])[0].metric === 'seconds' && phasesOf(bc.missions[0])[0].brief === 'wait',
-    `table now reads ${JSON.stringify(phasesOf(bc.missions[0])[0])}`);
-  bc.bump('defences', 1); bc.update(0);
-  ok('the revised objective still pays out through update()',
-    bc.done === true && JSON.stringify(bcRewards) === '[5]', `done ${bc.done}, rewards ${JSON.stringify(bcRewards)}`);
-
-  // The authored beat is a ONE-SHOT. Without that, a beat whose clock has passed
-  // would re-apply itself on every later frame and overwrite a scripted revision
-  // that came after it — the content would win a race it should have lost.
-  const once = new Campaign({ stepDelay: 0, missions: [
-    { id: 'o', title: 'O', brief: 'o', reward: 1, phases: [
-      { brief: 'wait', metric: 'seconds', goal: 60,
-        revise: { at: 5, brief: 'hold', metric: 'defences', goal: 2 } }] }] });
-  once.start(); once.update(6);
-  ok('the one-shot beat has fired', live(once).metric === 'defences', `metric ${live(once).metric}`);
-  once.revisePhase({ metric: 'kills', goal: 3, brief: 'scripted' });
-  once.update(0);
-  ok('a scripted revision after the authored beat is not overwritten by it',
-    live(once).metric === 'kills' && live(once).brief === 'scripted',
-    `metric ${live(once).metric}, brief ${live(once).brief}`);
-
-  // A beat that cannot be applied leaves the objective alone rather than being
-  // swallowed, so a typo in content is visible instead of silently doing nothing.
-  const badBeat = new Campaign({ stepDelay: 0, missions: [
-    { id: 'bb', title: 'BB', brief: 'b', reward: 1, phases: [
-      { brief: 'p', metric: 'seconds', goal: 5, revise: { at: 1, goal: -1 } }] }] });
-  badBeat.start(); badBeat.update(2);
-  ok('an invalid authored beat changes nothing',
-    live(badBeat).goal === 5 && live(badBeat).brief === 'p' && Math.abs(badBeat.progress - 2) < 1e-9,
-    `goal ${live(badBeat).goal}, progress ${badBeat.progress}`);
 
   // ---- report -----------------------------------------------------------
   if (failures.length) {
