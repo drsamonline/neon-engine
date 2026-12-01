@@ -44,7 +44,11 @@ export const MISSIONS = [
     phases: [
       { brief: 'Hold two defence waves.', metric: 'defences', goal: 2 },
       { brief: 'Put down the champion they send.', metric: 'bosses', goal: 1 },
-      { brief: 'Survive a minute while it settles.', metric: 'seconds', goal: 60 },
+      // An AUTHORED beat on the phase itself (1.25.2): 20 s in, the wait becomes
+      // a fight. Nothing in the engine has to call `revisePhase` — the content asks
+      // for it, and `update()` fires it once.
+      { brief: 'Survive a minute while it settles.', metric: 'seconds', goal: 60,
+        revise: { at: 20, brief: 'Hold the roof — two more waves.', metric: 'defences', goal: 2 } },
     ],
   },
 ];
@@ -99,6 +103,10 @@ export class Campaign {
     // beat that fires in one run cannot rewrite the objective the next run starts
     // from. `start()` clears it, which is what makes a restart clean.
     this._revised = new Map();
+    // Which authored beats have already fired, keyed `index:phase` (1.25.2). A
+    // beat is a one-shot: the phase it rewrote is still the same phase, so without
+    // this it would re-apply every frame and reset the new metric's progress.
+    this._fired = new Set();
   }
 
   get current() { return this.missions[this.index] || null; }
@@ -120,6 +128,7 @@ export class Campaign {
   start(index = 0) {
     this._clearPending();
     this._revised.clear();
+    this._fired.clear();
     this.index = Math.max(0, Math.min(this.missions.length - 1, index));
     this.active = true; this.done = false;
     this._enter();
@@ -143,6 +152,7 @@ export class Campaign {
     const m = this.current;
     if (!m) { this._finish(); return; }
     this.progress = 0; this.timer = 0; this.phase = 0;
+    this._fired.clear();
     if (this.hud) {
       this.hud.banner(m.title, m.brief);
       this.hud.setObjective(this._label(m), this.currentPhase.brief);
@@ -162,7 +172,23 @@ export class Campaign {
     const m = this.current; if (!m) return;
     const phases = phasesOf(m);
     let p = this.currentPhase;
+    this.timer += dt;
     if (p.metric === 'seconds') this.progress += dt;
+
+    // An authored beat fires once, `at` seconds into the phase, and rewrites the
+    // objective the player is already being measured against (1.25.2). It goes
+    // through `revisePhase()`, so the overlay, the "a new metric starts from zero"
+    // rule and the HUD repaint are the ones a scripted beat already gets — the only
+    // new thing is that CONTENT can ask for it with no game code at all. Fired only
+    // on success, so an invalid beat leaves the objective alone instead of being
+    // swallowed.
+    const beat = p.revise;
+    if (beat && typeof beat === 'object' && typeof beat.at === 'number'
+        && Number.isFinite(beat.at) && !this._fired.has(this._phaseKey()) && this.timer >= beat.at) {
+      const { at, ...patch } = beat;
+      if (this.revisePhase(patch)) this._fired.add(this._phaseKey());
+      p = this.currentPhase;
+    }
 
     if (this.hud) this.hud.setObjective(this._label(m), `${p.brief}   (${this._progressText(p)})`);
 

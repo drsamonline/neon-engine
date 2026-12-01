@@ -32,6 +32,9 @@ What is done, what is planned, and what is deliberately out of scope.
   one (`campaign.js` → `phasesOf`, `tests/campaign.cjs`)
 - **Live objective revision** — a beat can rewrite the objective a phase already handed
   out, without editing the authored mission table (`campaign.js` → `revisePhase`)
+- **Authored beats on a clock** — a phase declares `revise: { at, brief, metric, goal }`
+  and `update()` fires it once, so content can change the objective mid-phase with no
+  game code (1.25.2; LAST LIGHT's third phase does exactly that)
 - Two-floor building interiors in the city: a slab at 3.3 m cut by a stairwell, an
   inside staircase within the controller's step limit, and loot that can only be
   reached from upstairs (`tests/world.cjs` asserts every one of those)
@@ -39,9 +42,10 @@ What is done, what is planned, and what is deliberately out of scope.
 
 ## Planned
 
-- More set-pieces, and the authored CONTENT for beats inside a mission: the engine can
-  now rewrite a live objective (`revisePhase`) and spawn on a beat, but no shipped
-  mission triggers one yet — that needs a beat table and a set-piece that uses it
+- More set-pieces, and more authored beats inside a mission. A phase can now carry
+  `revise: { at, brief, metric, goal }` and 1.25.2 ships one (LAST LIGHT's third phase
+  becomes *hold the roof* on `defences` after 20 s), so the table exists — what is
+  missing is more content that uses it
 
 ## Considered and rejected
 

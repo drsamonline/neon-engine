@@ -3,6 +3,42 @@
 All notable changes to the Neon Engine and its games.
 Format: [Keep a Changelog](https://keepachangelog.com/). Versioning: [SemVer](https://semver.org/).
 
+## [1.25.2] — 2026-12-01
+
+> **A patch on `main`, not 1.26.0.** `1.26.0` and `1.27.0` are still claimed by the
+> open PRs #5 (authored beats) and #6 (a beat that changes the world), which are
+> stacked on each other and not yet on `main`. This change does not need either of
+> them: it uses the `revisePhase()` that 1.25.1 already shipped.
+
+### Added — a mission's CONTENT can carry a beat, with no game code
+
+`revisePhase()` landed in 1.25.1, but only code could call it: no shipped mission
+ever triggered a revision, so the roadmap's open item — *"the authored CONTENT for
+beats inside a mission"* — was still open, and the "a new metric starts from zero"
+guard was proven only against a synthetic chain.
+
+- A phase may now declare `revise: { at, brief?, metric?, goal? }`. `update()` fires
+  it **once**, `at` seconds into the phase, and it goes through `revisePhase()` — so
+  the overlay, the metric-resets-progress rule and the HUD repaint are the ones a
+  scripted beat already gets. Nothing in the engine has to know about it.
+- The beat is a **one-shot**, keyed `index:phase` and cleared by `start()` and by
+  entering a new mission. Without that, a beat whose clock had passed would re-apply
+  on every later frame and overwrite a *scripted* revision that came after it.
+- A beat that cannot be applied (an invalid field) changes nothing and is not
+  marked fired, so a typo in content stays visible instead of silently no-op-ing.
+- `Campaign.timer` — set to 0 on every phase and never read until now — is the phase
+  clock the beat is measured against.
+- **Shipped content:** LAST LIGHT's third phase ("survive a minute while it settles")
+  becomes *"hold the roof — two more waves"* on `defences` after 20 s. The player is
+  told, the objective line repaints, and the count restarts from zero because the
+  events already counted were counted for the wait.
+
+`tests/campaign.cjs` is 98 → 112 assertions. The chain-walk now steps the **live**
+phase rather than the authored table, because the content can rewrite it mid-phase.
+Five mutations are red: the beat never firing, a metric change keeping progress, the
+beat re-firing each frame, the clock never advancing, and the shipped content losing
+its beat.
+
 ## [1.25.1] — 2026-11-26
 
 > **Numbered 1.25.1, not 1.26.0, on purpose.** `1.26.0` and `1.27.0` are already
