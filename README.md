@@ -2,6 +2,12 @@
 
 # Neon Engine
 
+<!-- visual:start -->
+<p align="center">
+  <img src="assets/readme/card.svg" alt="neon-engine — A code-only open-world game engine for the browser — no assets, no dependencies; every texture, mesh and sound is generated at runtime." width="100%">
+</p>
+<!-- visual:end -->
+
 **A code-only open-world game engine for the browser.** No assets, no build step, no dependencies &mdash; every texture, mesh and sound is generated at runtime, so a complete open-world shooter ships in about 915&nbsp;KB and runs offline.
 
 [![Landing page](https://img.shields.io/badge/%E2%96%B6_LANDING_PAGE-neon--engine-2dd4bf?style=for-the-badge)](https://drsamonline.github.io/neon-engine/)
