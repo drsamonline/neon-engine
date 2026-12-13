@@ -4,7 +4,7 @@
 
 <!-- visual:start -->
 <p align="center">
-  <img src="assets/readme/card.svg" alt="neon-engine — A code-only open-world game engine for the browser — no assets, no dependencies; every texture, mesh and sound is generated at runtime." width="100%">
+  <img src="assets/readme/card.svg" alt="neon-engine: A code-only open-world game engine for the browser - no assets, no dependencies; every texture, mesh and sound is generated at runtime." width="100%">
 </p>
 <!-- visual:end -->
 
