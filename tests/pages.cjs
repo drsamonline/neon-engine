@@ -80,8 +80,13 @@ ok('the harness page loads hud.css', /href="\/hud\.css"/.test(HOST_PAGE), 'the H
 const tests = ['tests/smoke.cjs', 'tests/world.cjs'];
 for (const t of tests) {
   const src = read(t);
-  ok(t + ' boots through the shared harness', /require\('\.\/harness\.cjs'\)/.test(src) && /\bopen\(page, PORT/.test(src),
-    'it must serve and open the harness page, not its own');
+  // The bound port is read back from the server (`server.address().port`), never
+  // taken from the host's `PORT` — on 2026-12-16 that inheritance collided with
+  // the sandbox's own server on 8080 and killed the suite before it asserted
+  // anything. `testPort()` is the harness's own accessor for it.
+  ok(t + ' boots through the shared harness',
+    /require\('\.\/harness\.cjs'\)/.test(src) && /\bopen\(page, port\b/.test(src) && /testPort\(\)/.test(src),
+    'it must serve and open the harness page on the port it actually bound, not its own');
   // `page.goto(` is the navigation primitive; only the harness may call it.
   ok(t + ' does not navigate on its own', !/\.goto\(/.test(src),
     'a second copy of the URL is a second place to forget the page moved');

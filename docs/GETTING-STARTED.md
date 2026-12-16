@@ -134,16 +134,24 @@ game.cfg.extraPois = (out) => out.push({ x: 40, z: -20, type: 'ping', label: 'He
 
 ## 7. Check your work
 
-The repo ships three tests. The first needs nothing but Node; the other two need
+The repo ships four tests. Two need nothing but Node; the other two need
 `puppeteer-core` and a Chromium binary (set `CHROME_PATH` only if it is somewhere the
 harness does not look — it probes the usual places first):
 
 ```bash
-npm test                                           # all three, in order
+npm test                                           # all four, in order
+NODE_PATH=$(npm root -g) node tests/port.cjs       # does the harness take a port it does not own?
 NODE_PATH=$(npm root -g) node tests/pages.cjs      # are the page audit's deletions still deleted?
 NODE_PATH=$(npm root -g) node tests/smoke.cjs      # does it boot clean?
 NODE_PATH=$(npm root -g) node tests/world.cjs      # are the buildings real places?
 ```
+
+The browser tests bind **a port the OS hands them** (`0` → `server.address().port`),
+never `PORT`. Many hosts — this project's own sandbox among them — export `PORT` for
+their own server, and a test that inherits it collides with the process that owns the
+socket. On 2026-12-16 that is exactly what happened: `listen EADDRINUSE 127.0.0.1:8080`
+killed the suite before a single assertion ran. Pin a port with `NEON_TEST_PORT=<n>` if
+you need a fixed one; `tests/port.cjs` is the test that keeps this true.
 
 Both browser tests boot `tests/harness.cjs`'s own host page rather than a file in the
 repository: the page audit deleted `example/index.html` (see `PAGES.json`), and a test

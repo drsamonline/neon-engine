@@ -75,8 +75,33 @@ function chromePath() {
   return null;
 }
 
+/**
+ * The port a browser test binds. Deliberately NOT `PORT`.
+ *
+ * On 2026-12-16 the whole suite died before a single assertion ran:
+ * `listen EADDRINUSE: address already in use 127.0.0.1:8080`. The cause was not
+ * the code under test. This sandbox — like many CI images — exports `PORT` for
+ * its OWN server, and `PORT=8080` is occupied by the service that owns it. A test
+ * that reads `PORT` inherits a port it does not own, so the smoke and world tests
+ * could never bind.
+ *
+ * So the tests ask the OS instead: `0` means "any free port", and the caller reads
+ * the one that was actually assigned from `server.address().port`. A fixed port is
+ * still possible, through the test's own variable, and it is validated rather than
+ * passed through — a bad value is a named error, not a mystery bind failure.
+ */
+function testPort() {
+  const raw = process.env.NEON_TEST_PORT;
+  if (raw === undefined || raw === '') return 0;
+  const n = Number(raw);
+  if (!Number.isInteger(n) || n < 0 || n > 65535) {
+    throw new Error('NEON_TEST_PORT is not a port: ' + JSON.stringify(raw));
+  }
+  return n;
+}
+
 /** Serve the harness page plus every file in the repository, on 127.0.0.1. */
-function serve(port) {
+function serve(port = 0) {
   return new Promise((resolve, reject) => {
     const server = http.createServer((req, res) => {
       let rel = decodeURIComponent((req.url || '/').split('?')[0]);
@@ -145,4 +170,4 @@ function realErrors(errors) {
   return errors.filter((e) => !IGNORE.test(e));
 }
 
-module.exports = { ROOT, PAGE_PATH, HOST_PAGE, CHROME_CANDIDATES, chromePath, serve, launch, open, realErrors };
+module.exports = { ROOT, PAGE_PATH, HOST_PAGE, CHROME_CANDIDATES, chromePath, testPort, serve, launch, open, realErrors };

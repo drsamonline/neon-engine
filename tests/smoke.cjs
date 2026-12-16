@@ -11,12 +11,15 @@
 // Run: node tests/smoke.cjs        (set CHROME_PATH to override the browser)
 'use strict';
 const puppeteer = require('puppeteer-core');
-const { serve, launch, open, realErrors } = require('./harness.cjs');
+const { serve, launch, open, realErrors, testPort } = require('./harness.cjs');
 
-const PORT = Number(process.env.PORT || 8123);
+// 0 = let the OS pick a free port; the bound one is read back below.
+// `PORT` is NOT used: it belongs to whatever server the host already runs.
+const PORT = testPort();
 
 async function main() {
   const server = await serve(PORT);
+  const port = server.address().port;
   let browser;
   let failed = false;
   const fail = (m) => { console.error('FAIL: ' + m); failed = true; };
@@ -26,7 +29,7 @@ async function main() {
     const page = await browser.newPage();
     await page.setViewport({ width: 800, height: 600 });
 
-    const { errors } = await open(page, PORT, 'window.__game && window.__game.scene');
+    const { errors } = await open(page, port, 'window.__game && window.__game.scene');
 
     const boot = await page.evaluate(() => ({
       hasScene: !!window.__game.scene,

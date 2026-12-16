@@ -3,6 +3,44 @@
 All notable changes to the Neon Engine and its games.
 Format: [Keep a Changelog](https://keepachangelog.com/). Versioning: [SemVer](https://semver.org/).
 
+## [1.25.3] — 2026-12-16
+
+> **Numbered 1.25.3, not 1.25.2.** `1.25.2` is claimed by open PR #7 (a phase that
+> schedules its own revision), and `1.26.0`/`1.27.0` by #5/#6, all still open. This is a
+> patch on `main`'s 1.25.1 test harness, so it takes the next patch number that no open
+> PR has claimed.
+
+### Fixed — the tests took a port they did not own, so they could not run
+
+`npm test` on 2026-12-16 died before a single assertion:
+
+```
+listen EADDRINUSE: address already in use 127.0.0.1:8080
+```
+
+Nothing was wrong with the engine. The harness read `PORT` — `Number(process.env.PORT ||
+8123)` — and the host exports `PORT` for its **own** server. So `smoke.cjs` and
+`world.cjs` inherited a socket already owned by another process and could never bind.
+The failure looked like a broken engine and was a broken assumption: a test may only take
+a port the OS gave it.
+
+- `harness.testPort()` is the only place a test asks for a port, and it **ignores
+  `PORT`**. With nothing set it returns `0`, so the OS assigns a free one and the test
+  reads it back from `server.address().port`.
+- `NEON_TEST_PORT` still pins a port when a fixed one is wanted; a value that is not a
+  port is a named error (`NEON_TEST_PORT is not a port: "eight-thousand"`), not a mystery
+  bind failure four lines later.
+- `tests/port.cjs` is new and runs without a browser: it holds a socket, asserts a second
+  bind of it really fails, then asserts the harness ignores that `PORT` and binds a
+  different, working port. Reverting `testPort()` to read `PORT` turns it red with the
+  original `EADDRINUSE` — the test reproduces the defect it was written for.
+- `tests/pages.cjs` now asserts each browser test reads the port it **bound**
+  (`open(page, port …)` + `testPort()`), so the old shape cannot come back quietly.
+
+`npm test`: port 8, pages 16, campaign 98, smoke passed, world 18 — 140 assertions, all
+green on a host that still exports `PORT=8080`. Two of the five suites had never run on
+this machine.
+
 ## [1.25.1] — 2026-11-26
 
 > **Numbered 1.25.1, not 1.26.0, on purpose.** `1.26.0` and `1.27.0` are already

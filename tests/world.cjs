@@ -15,9 +15,11 @@
 // Run: node tests/world.cjs        (set CHROME_PATH to override the browser)
 'use strict';
 const puppeteer = require('puppeteer-core');
-const { serve, launch, open, realErrors } = require('./harness.cjs');
+const { serve, launch, open, realErrors, testPort } = require('./harness.cjs');
 
-const PORT = Number(process.env.PORT || 8124);
+// 0 = let the OS pick a free port; the bound one is read back below.
+// `PORT` is NOT used: it belongs to whatever server the host already runs.
+const PORT = testPort();
 
 // The first-person controller refuses a step taller than 0.55 m (player.js:
 // `if (c.height > this.pos.y + 0.55) continue`). A staircase whose rise exceeds
@@ -34,13 +36,14 @@ function ok(name, cond, detail) {
 
 async function main() {
   const server = await serve(PORT);
+  const port = server.address().port;
   let browser;
   try {
     browser = await launch(puppeteer);
     const page = await browser.newPage();
     await page.setViewport({ width: 800, height: 600 });
 
-    const { errors } = await open(page, PORT, 'window.__game && window.__game.world');
+    const { errors } = await open(page, port, 'window.__game && window.__game.world');
 
     const scan = await page.evaluate((STEP) => {
       const W = window.__game.world;
