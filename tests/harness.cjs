@@ -100,15 +100,33 @@ function testPort() {
   return n;
 }
 
-/** Serve the harness page plus every file in the repository, on 127.0.0.1. */
-function serve(port = 0) {
+/**
+ * Serve the harness page plus every file in the repository, on 127.0.0.1.
+ *
+ * `opts` lets a test change the page without writing a file into the
+ * repository — which is the rule this harness exists for (nothing here is a
+ * page a sweep can delete or PAGES.json has to list):
+ *
+ *   head  — HTML injected just before `</head>`, e.g. a `<script src>` tag for
+ *           a content pack, which must run BEFORE the game module.
+ *   files — virtual files keyed by URL path, served before the disk is read.
+ */
+function serve(port = 0, opts = {}) {
+  const head = opts.head || '';
+  const virtual = opts.files || {};
+  const page = head ? HOST_PAGE.replace('</head>', head + '\n</head>') : HOST_PAGE;
   return new Promise((resolve, reject) => {
     const server = http.createServer((req, res) => {
       let rel = decodeURIComponent((req.url || '/').split('?')[0]);
       if (rel === '/') rel = PAGE_PATH;
       if (rel === PAGE_PATH) {
         res.writeHead(200, { 'Content-Type': TYPES['.html'] });
-        res.end(HOST_PAGE);
+        res.end(page);
+        return;
+      }
+      if (Object.prototype.hasOwnProperty.call(virtual, rel)) {
+        res.writeHead(200, { 'Content-Type': TYPES[path.extname(rel).toLowerCase()] || TYPES['.js'] });
+        res.end(virtual[rel]);
         return;
       }
       const file = path.normalize(path.join(ROOT, rel));

@@ -13,6 +13,7 @@
 
 import { WEAPONS, WEAPON_ORDER } from './weapons.js';
 import { ENEMY_TYPES } from './ai.js';
+import { BIOMES } from './world.js';
 
 const REQUIRED_WEAPON = ['id', 'name', 'kind', 'damage', 'rpm', 'range'];
 const REQUIRED_ENEMY = ['id', 'name', 'hp', 'speed', 'dmg', 'radius'];
@@ -82,9 +83,47 @@ export function registerMod(pack) {
     report.enemies++;
   }
 
-  report.biomes = (pack.biomes || []).length;
-  report.pool = pack.pool || null;          // optional: add to the spawn pool
-  report.extraBiomes = pack.biomes || [];
+  // A pool entry and a biome weight are merged into the RUNNING game, not into a
+  // registry: the spawn director reads the pool by id and the world's weighted
+  // pick reads the biome by name. Neither one validates what it is handed —
+  // `ai.js` falls back to `ENEMY_TYPES.walker` for an id it does not know and
+  // `_loadChunk` falls back to `_city` for a biome that has no generator — so a
+  // misspelled id used to cost nothing and say nothing: the pack reported itself
+  // as loaded while the game quietly spawned walkers, or city blocks, forever.
+  // MODS.md promises "anything malformed is skipped and reported"; these two are
+  // the only parts of a pack that were never checked against it.
+  const pool = [];
+  for (const entryId of pack.pool || []) {
+    if (typeof entryId !== 'string' || !ENEMY_TYPES[entryId]) {
+      problems.push(`${id}: pool entry ${JSON.stringify(entryId)} is not an enemy the engine has ` +
+        '(define it in this pack before listing it)');
+      report.skipped++;
+      continue;
+    }
+    pool.push(entryId);
+  }
+
+  const biomes = [];
+  for (const entry of pack.biomes || []) {
+    const name = Array.isArray(entry) ? entry[0] : undefined;
+    const weight = Array.isArray(entry) ? entry[1] : undefined;
+    if (typeof name !== 'string' || !BIOMES.includes(name)) {
+      problems.push(`${id}: biome ${JSON.stringify(name)} is not one the world can build ` +
+        `(one of: ${BIOMES.join(', ')})`);
+      report.skipped++;
+      continue;
+    }
+    if (!isFiniteNum(weight) || weight <= 0) {
+      problems.push(`${id}: biome "${name}" needs a weight greater than 0, not ${JSON.stringify(weight)}`);
+      report.skipped++;
+      continue;
+    }
+    biomes.push([name, weight]);
+  }
+
+  report.biomes = biomes.length;
+  report.pool = pool.length ? pool : null;   // optional: add to the spawn pool
+  report.extraBiomes = biomes;
   applied.push(report);
   return report;
 }

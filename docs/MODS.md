@@ -72,6 +72,15 @@ Required: `hp`, `speed`, `dmg`, `radius`. Also needs `id` and `name`.
 - Packs are validated on load. Anything malformed is skipped and reported — a bad
   pack can never break the game.
 - Adding an id that already exists is rejected unless you set `overwrite: true`.
+- A `pool` entry must name an enemy the engine already has, or one **this pack**
+  defines (it is checked after the pack's own enemies are registered). An id it
+  does not know is reported and dropped — the spawn director would otherwise fall
+  back to a walker and say nothing.
+- A `biomes` entry must be `['<name>', weight]` with a weight greater than `0`, and
+  the name must be one the world can build: `downtown city residential industrial
+  jungle park playground school plaza desert snow swamp` (exported as `BIOMES` from
+  `world.js`, one name per generator in `biomes.js`). Anything else is reported and
+  dropped — the chunk builder would otherwise fall back to city blocks silently.
 - A pack cannot run arbitrary code beyond what the script itself does — treat
   third-party packs the same as any other script you load.
 

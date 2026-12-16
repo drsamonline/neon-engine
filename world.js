@@ -7,6 +7,23 @@ import { mergeGeometries } from './BufferGeometryUtils.js';
 import { CHUNK, LOAD_R, TILE, WIND, G, bake, addColor } from './worldkit.js';
 import { mulberry32, hashSeed } from './core.js';
 
+/**
+ * Every biome the world can actually build — one name per generator in
+ * `biomes.js` (`_downtown`, `_city`, … `_swamp`).
+ *
+ * Nine of these carry a default weight in `World`'s constructor; `desert`,
+ * `snow` and `swamp` exist as generators but are only reached when something
+ * weights them (a game's config, or a content pack). The list is exported so a
+ * pack can be checked against what the engine really has instead of being
+ * trusted: `biomeFor()` answers a name, `_loadChunk` looks the generator up and
+ * silently falls back to `_city` for one that does not exist, so a misspelled
+ * biome used to cost nothing and say nothing.
+ */
+export const BIOMES = [
+  'downtown', 'city', 'residential', 'industrial', 'jungle',
+  'park', 'playground', 'school', 'plaza', 'desert', 'snow', 'swamp',
+];
+
 
 /* ------------------------------------------------------------------ *
  *  Shared procedural textures (built once)

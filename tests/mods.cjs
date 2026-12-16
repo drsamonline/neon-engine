@@ -1,0 +1,257 @@
+// tests/mods.cjs — headless test for drop-in content packs.
+//
+// `docs/MODS.md` promises that a pack is a plain script dropped in `mods/`, that
+// a bad pack is "skipped and reported" and "can never break the game". Nothing
+// tested either promise: the five suites before this one prove the engine boots,
+// the world is real, the campaign cannot dead-end and the port is honest — none
+// proves a pack actually LANDS IN A RUNNING GAME. A registry entry that is
+// merged into a module nobody reads again would pass every one of them.
+//
+// So this test serves a real pack file as a `<script>` before the game module
+// (the documented wiring, not a mock), boots the example game through the shared
+// harness page, and then asks the RUNNING game what it got:
+//
+//   * the pack is in `game.mods` with its own version;
+//   * its weapon is in `WEAPONS` and in `WEAPON_ORDER`, with the defaults filled;
+//   * its enemy is in `ENEMY_TYPES`;
+//   * its extra biome weight reached the World the game actually built;
+//   * its pool id reached the spawn director, and an enemy of that type really
+//     spawns, alive, in the scene — the half no registry check can prove.
+//
+// It also proves the other promise: a malformed pack is reported and skipped,
+// not merged. Two defects fell out of writing it, both in `mods.js`:
+//
+//   * a `pool` id was concatenated into the spawn pool unchecked — `ai.js` falls
+//     back to `ENEMY_TYPES.walker`, so a typo silently spawned walkers forever
+//     while the Progress panel said the pack had loaded;
+//   * a `biomes` entry was concatenated into the world's weights unchecked —
+//     `_loadChunk` falls back to `_city`, so a misspelled biome silently built
+//     city blocks forever.
+//
+// Both are now validated against `ENEMY_TYPES` and `BIOMES` (exported from
+// world.js) and reported. The BIOMES list is checked here against the
+// generators themselves, so it cannot drift from `biomes.js`.
+//
+// Run: node tests/mods.cjs        (set CHROME_PATH to override the browser)
+'use strict';
+const puppeteer = require('puppeteer-core');
+const { serve, launch, open, realErrors, testPort } = require('./harness.cjs');
+
+// 0 = let the OS pick a free port; the bound one is read back below.
+// `PORT` is NOT used: it belongs to whatever server the host already runs.
+const PORT = testPort();
+
+let pass = 0;
+const failures = [];
+function ok(name, cond, detail) {
+  if (cond) { pass++; return; }
+  failures.push(name + (detail ? ' — ' + detail : ''));
+}
+
+/* A well-formed pack: one weapon, one enemy, one extra biome weight, and its
+   own enemy in the spawn pool. */
+const GOOD_PACK = `window.NEON_MODS = window.NEON_MODS || [];
+window.NEON_MODS.push({
+  id: 'test-pack', name: 'Test Pack', author: 'test', version: '2.1.0',
+  weapons: [{ id: 'test-rail', name: 'Test Rail', kind: 'sniper',
+              damage: 210, rpm: 40, range: 300 }],
+  enemies: [{ id: 'test-stalker', name: 'Test Stalker', hp: 110, speed: 5.4,
+              dmg: 15, radius: 0.5 }],
+  biomes: [['desert', 3]],
+  pool: ['test-stalker'],
+});`;
+
+/* Everything wrong that a pack can be, in one pack: a weapon id that already
+   exists, an enemy with no hp, a biome the world cannot build, a real biome
+   with a weight that is not one, and pool entries that name nothing. */
+const BAD_PACK = `window.NEON_MODS = window.NEON_MODS || [];
+window.NEON_MODS.push({
+  id: 'bad-pack', name: 'Bad Pack',
+  weapons: [{ id: 'pistol', name: 'Not The Pistol', kind: 'pistol',
+              damage: 1, rpm: 1, range: 1 }],
+  enemies: [{ id: 'no-hp', name: 'No HP', speed: 1, dmg: 1, radius: 1 }],
+  biomes: [['no-such-biome', 2], ['desert', 0]],
+  pool: ['no-such-enemy', null, 42],
+});
+window.NEON_MODS.push({ id: 'bad-pack', name: 'Bad Pack Again' });
+window.NEON_MODS.push({ version: '1.0.0' });`;
+
+/* `overwrite: true` is the documented way to replace a built-in id. */
+const OVERRIDE_PACK = `window.NEON_MODS = window.NEON_MODS || [];
+window.NEON_MODS.push({
+  id: 'override-pack', name: 'Override Pack', overwrite: true,
+  weapons: [{ id: 'pistol', name: 'Pistol (pack)', kind: 'pistol',
+              damage: 99, rpm: 1, range: 1 }],
+});`;
+
+const HEAD = [
+  '<script src="/mods/test-pack.js"></script>',
+  '<script src="/mods/bad-pack.js"></script>',
+  '<script src="/mods/override-pack.js"></script>',
+].join('\n  ');
+
+const FILES = {
+  '/mods/test-pack.js': GOOD_PACK,
+  '/mods/bad-pack.js': BAD_PACK,
+  '/mods/override-pack.js': OVERRIDE_PACK,
+};
+
+async function main() {
+  const server = await serve(PORT, { head: HEAD, files: FILES });
+  const port = server.address().port;
+  let browser;
+  try {
+    browser = await launch(puppeteer);
+    const page = await browser.newPage();
+    await page.setViewport({ width: 800, height: 600 });
+
+    // Booted far enough that the director exists: applyMods() runs at the top
+    // of _boot(), so a game that reached the director has read every pack.
+    const { errors } = await open(page, port, 'window.__game && window.__game.director');
+
+    const r = await page.evaluate(async () => {
+      const g = window.__game;
+      const W = await import('/weapons.js');
+      const A = await import('/ai.js');
+      const WorldMod = await import('/world.js');
+      const out = {};
+
+      out.mods = g.mods.map((m) => ({
+        id: m.id, version: m.version, weapons: m.weapons, enemies: m.enemies,
+        biomes: m.biomes, pool: m.pool, skipped: m.skipped,
+      }));
+      out.problems = g.modProblems.slice();
+
+      // what the game was configured with
+      out.pool = (g.cfg.pool || []).slice();
+      out.cfgWeights = (g.cfg.worldWeights || []).map((w) => [w[0], w[1]]);
+      // …and what the world it actually built is using
+      out.worldWeights = g.world.weights.map((w) => [w[0], w[1]]);
+
+      const rail = W.WEAPONS['test-rail'];
+      out.rail = rail ? { damage: rail.damage, mag: rail.mag, rarity: rail.rarity,
+        reserveMax: rail.reserveMax, pellets: rail.pellets } : null;
+      out.railInOrder = W.WEAPON_ORDER.indexOf('test-rail');
+      out.railIsLast = W.WEAPON_ORDER[W.WEAPON_ORDER.length - 1] === 'test-rail';
+
+      const st = A.ENEMY_TYPES['test-stalker'];
+      out.stalker = st ? { hp: st.hp, behavior: st.behavior, xp: st.xp, coins: st.coins } : null;
+
+      out.pistol = { damage: W.WEAPONS.pistol.damage, name: W.WEAPONS.pistol.name };
+      out.badEnemy = !!A.ENEMY_TYPES['no-hp'];
+
+      // the pack's enemy really spawns, through the director this game is using
+      const before = g.director.enemies.length;
+      const e = g.director.spawnAt('test-stalker', g.player.pos.clone(), 1);
+      out.spawn = {
+        type: e && e.type,
+        maxHealth: e && e.maxHealth,
+        inScene: !!(e && e.group && e.group.parent),
+        alive: !!(e && e.alive),
+        grew: g.director.enemies.length === before + 1,
+        pooled: g.director.pool.includes('test-stalker'),
+      };
+
+      // the exported biome list must match the generators the world installs
+      out.biomes = WorldMod.BIOMES.slice();
+      out.noGenerator = WorldMod.BIOMES.filter(
+        (n) => typeof WorldMod.World.prototype['_' + n] !== 'function');
+      return out;
+    });
+
+    ok('three packs applied, the two malformed ones refused', r.mods.length === 3,
+      'applied: ' + r.mods.map((m) => m.id).join(', '));
+
+    const good = r.mods.find((m) => m.id === 'test-pack');
+    ok('the pack reports its own version', good && good.version === '2.1.0');
+    ok('one weapon, one enemy, one biome accepted',
+      good && good.weapons === 1 && good.enemies === 1 && good.biomes === 1,
+      good && JSON.stringify(good));
+    ok('nothing in the good pack was skipped', good && good.skipped === 0);
+
+    ok('the pack weapon is in WEAPONS', !!r.rail);
+    ok('its declared damage survives', r.rail && r.rail.damage === 210);
+    ok('the defaults a pack may omit are filled in',
+      r.rail && r.rail.mag === 12 && r.rail.reserveMax === 120 &&
+      r.rail.rarity === 'rare' && r.rail.pellets === 1,
+      r.rail && JSON.stringify(r.rail));
+    ok('it is in WEAPON_ORDER, last', r.railInOrder > -1 && r.railIsLast,
+      'index ' + r.railInOrder);
+
+    ok('the pack enemy is in ENEMY_TYPES', !!r.stalker);
+    ok('its hp survives', r.stalker && r.stalker.hp === 110);
+    ok('the defaults an enemy may omit are filled in',
+      r.stalker && r.stalker.behavior === 'chase' && r.stalker.xp === 15 &&
+      r.stalker.coins === 6, r.stalker && JSON.stringify(r.stalker));
+
+    ok('the extra biome reached the config the game passes to the world',
+      r.cfgWeights.some((w) => w[0] === 'desert' && w[1] === 3),
+      JSON.stringify(r.cfgWeights));
+    ok('and the world the game actually built is weighted with it',
+      r.worldWeights.some((w) => w[0] === 'desert' && w[1] === 3),
+      JSON.stringify(r.worldWeights));
+    ok('the unbuildable biome and the zero weight were both dropped',
+      !r.cfgWeights.some((w) => w[0] === 'no-such-biome') &&
+      r.cfgWeights.filter((w) => w[0] === 'desert').length === 1,
+      JSON.stringify(r.cfgWeights));
+
+    ok('the pool id reached the spawn pool', r.pool.includes('test-stalker'),
+      JSON.stringify(r.pool));
+    ok('an id the engine does not have is not in the pool',
+      !r.pool.includes('no-such-enemy') && !r.pool.includes(null) && !r.pool.includes(42),
+      JSON.stringify(r.pool));
+    ok('the director the game uses holds that pool too',
+      r.spawn.pooled === true);
+
+    ok('an enemy of the pack type really spawns', r.spawn.type === 'test-stalker',
+      'got ' + r.spawn.type);
+    ok('it spawns with the pack hp, not a walker fallback',
+      r.spawn.maxHealth === 110, 'got ' + r.spawn.maxHealth);
+    ok('it is alive in the scene', r.spawn.alive && r.spawn.inScene && r.spawn.grew,
+      JSON.stringify(r.spawn));
+
+    ok('a built-in id is refused without overwrite',
+      r.problems.some((p) => p.includes('weapon "pistol" already exists')));
+    ok('an invalid enemy is refused', !r.badEnemy);
+    ok('overwrite:true replaces a built-in', r.pistol.damage === 99 &&
+      r.pistol.name === 'Pistol (pack)', JSON.stringify(r.pistol));
+    ok('a duplicate pack id is refused',
+      r.problems.some((p) => p.includes('duplicate pack id "bad-pack"')));
+    ok('a pack with no id is refused',
+      r.problems.some((p) => p.includes('a pack is missing "id"')));
+    ok('a bad pool entry is named, not silently swallowed',
+      r.problems.some((p) => p.includes('pool entry "no-such-enemy"')));
+    ok('a bad biome name is named',
+      r.problems.some((p) => p.includes('"no-such-biome"')));
+    ok('a zero biome weight is named',
+      r.problems.some((p) => p.includes('needs a weight greater than 0')));
+
+    ok('BIOMES matches the generators the world installs',
+      r.biomes.length > 0 && r.noGenerator.length === 0,
+      'no generator for: ' + r.noGenerator.join(', '));
+    ok('BIOMES covers the three generators that carry no default weight',
+      ['desert', 'snow', 'swamp'].every((n) => r.biomes.includes(n)),
+      r.biomes.join(', '));
+
+    const noise = realErrors(errors);
+    ok('the bad packs never reached the page as an error', noise.length === 0,
+      noise.join(' | '));
+  } finally {
+    if (browser) await browser.close();
+    server.close();
+  }
+
+  if (failures.length) {
+    console.error('\nmods test FAILED — ' + failures.length + ' of ' +
+      (pass + failures.length) + ' assertions');
+    for (const f of failures) console.error('  FAIL ' + f);
+    process.exitCode = 1;
+    return;
+  }
+  console.log('mods test passed — ' + pass + ' assertions');
+}
+
+main().catch((e) => {
+  console.error('mods test errored:', e && e.message ? e.message : e);
+  process.exitCode = 1;
+});

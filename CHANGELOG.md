@@ -3,6 +3,48 @@
 All notable changes to the Neon Engine and its games.
 Format: [Keep a Changelog](https://keepachangelog.com/). Versioning: [SemVer](https://semver.org/).
 
+## [1.25.4] — 2026-12-16
+
+> **Numbered 1.25.4.** `1.25.2` is claimed by open PR #7, `1.26.0`/`1.27.0` by
+> #5/#6; this is a patch on `main`'s 1.25.3, cut from `main` and stacked on nothing.
+
+### Added — the content packs are tested in a running game, and two unchecked fields
+
+`docs/MODS.md` promises a pack is a script dropped in `mods/`, that a malformed one is
+**skipped and reported**, and that a bad pack "can never break the game". Nothing
+tested either promise. The five suites proved the engine boots, the world is real, the
+campaign cannot dead-end and the port is honest — a pack merged into a registry nobody
+reads again would have passed all five.
+
+`tests/mods.cjs` (31 assertions) serves real pack files as `<script>` tags **before**
+the game module, boots the example game through the shared harness, and asks the
+running game what it got: the pack in `game.mods` with its own version, its weapon in
+`WEAPONS` and `WEAPON_ORDER` with the omitted defaults filled, its enemy in
+`ENEMY_TYPES`, its biome weight in the `World` the game actually built, its pool id in
+the director's own pool — and then that an enemy of that type **spawns, alive, in the
+scene, with the pack's hp** rather than the walker fallback.
+
+Writing it found two fields that were merged unchecked:
+
+- **A `pool` entry was concatenated into the spawn pool as-is.** `ai.js` falls back to
+  `ENEMY_TYPES.walker` for an id it does not know, so a typo — or a `null` — spawned
+  walkers forever while the Progress panel said the pack had loaded. Pool ids are now
+  checked against `ENEMY_TYPES` *after* the pack's own enemies are registered, and an
+  unknown one is reported and dropped.
+- **A `biomes` entry was concatenated into the world's weights as-is.** `_loadChunk`
+  falls back to `_city` for a biome with no generator, so a misspelled biome silently
+  built city blocks forever. Names are now checked against `BIOMES` (new, exported from
+  `world.js`: one name per generator in `biomes.js`) and the weight must be greater
+  than `0`.
+
+`tests/harness.cjs`'s `serve()` takes an `opts` argument (`head` to inject into the
+page, `files` for virtual files) so a test can load a pack without writing a file into
+the repository — the same rule that keeps the harness page synthesized rather than
+stored. `tests/mods.cjs` is in `npm test` and in the CI job.
+
+The BIOMES list is checked against the generators themselves, so it cannot drift: drop
+`swamp` from it and the test is red.
+
 ## [1.25.3] — 2026-12-16
 
 > **Numbered 1.25.3, not 1.25.2.** `1.25.2` is claimed by open PR #7 (a phase that

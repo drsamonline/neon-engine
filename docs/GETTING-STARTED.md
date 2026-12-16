@@ -134,16 +134,17 @@ game.cfg.extraPois = (out) => out.push({ x: 40, z: -20, type: 'ping', label: 'He
 
 ## 7. Check your work
 
-The repo ships four tests. Two need nothing but Node; the other two need
+The repo ships six tests. Three need nothing but Node; the other three need
 `puppeteer-core` and a Chromium binary (set `CHROME_PATH` only if it is somewhere the
 harness does not look — it probes the usual places first):
 
 ```bash
-npm test                                           # all four, in order
+npm test                                           # all six, in order
 NODE_PATH=$(npm root -g) node tests/port.cjs       # does the harness take a port it does not own?
 NODE_PATH=$(npm root -g) node tests/pages.cjs      # are the page audit's deletions still deleted?
 NODE_PATH=$(npm root -g) node tests/smoke.cjs      # does it boot clean?
 NODE_PATH=$(npm root -g) node tests/world.cjs      # are the buildings real places?
+NODE_PATH=$(npm root -g) node tests/mods.cjs       # does a content pack land in a running game?
 ```
 
 The browser tests bind **a port the OS hands them** (`0` → `server.address().port`),
@@ -153,7 +154,7 @@ socket. On 2026-12-16 that is exactly what happened: `listen EADDRINUSE 127.0.0.
 killed the suite before a single assertion ran. Pin a port with `NEON_TEST_PORT=<n>` if
 you need a fixed one; `tests/port.cjs` is the test that keeps this true.
 
-Both browser tests boot `tests/harness.cjs`'s own host page rather than a file in the
+Every browser test boots `tests/harness.cjs`'s own host page rather than a file in the
 repository: the page audit deleted `example/index.html` (see `PAGES.json`), and a test
 that depends on a page a sweep can delete stops measuring anything the moment it goes.
 `pages.cjs` is what keeps that true — it asserts every deleted path stays absent, that

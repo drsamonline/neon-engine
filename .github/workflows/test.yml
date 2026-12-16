@@ -60,3 +60,10 @@ jobs:
       # generates are places a player can get into and up through.
       - name: World structure test
         run: node tests/world.cjs
+
+      # MODS.md promises a pack is dropped in and a bad one is reported, not
+      # merged. Nothing checked either promise: this loads a real pack as a
+      # script before the game module and asks the RUNNING game for its weapon,
+      # its enemy, its biome weight and an enemy it spawned.
+      - name: Content-pack test
+        run: node tests/mods.cjs
