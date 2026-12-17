@@ -4,6 +4,11 @@
 import { ACHIEVEMENTS } from './meta.js';
 import { WEAPONS } from './weapons.js';
 
+/* A content pack is somebody else's script: its name, its ids and the sentences
+   mods.js builds from them all reach this panel as text, never as markup. */
+const ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+function esc(v) { return String(v).replace(/[&<>"']/g, (c) => ESC[c]); }
+
 /**
  * Install the menu and screen methods onto GameBase.prototype.
  */
@@ -159,9 +164,11 @@ export function installMenus(GameBase) {
       </div>
       <div class="meta-sec"><h4>CONTENT PACKS <small>${(this.mods || []).length}</small></h4>
         ${(this.mods || []).length ? this.mods.map((m) =>
-          `<div class="rs-row"><span>${m.name}</span><b>${m.weapons}w ${m.enemies}e</b></div>`).join('')
+          `<div class="rs-row"><span>${esc(m.name)}</span><b>${m.weapons}w ${m.enemies}e</b></div>`).join('')
           : '<div class="rs-row"><span>No packs loaded</span><b>—</b></div>'}
-        ${(this.modProblems || []).length ? `<div class="rs-best">${this.modProblems.length} pack issue(s) — see console</div>` : ''}
+        ${(this.modProblems || []).length ? `<div class="rs-best">${this.modProblems.length} pack issue(s)</div>`
+          + this.modProblems.map((p) => `<div class="rs-row pack-issue"><span>${esc(p)}</span></div>`).join('')
+          : ''}
       </div>
       <div class="meta-sec"><h4>ACHIEVEMENTS <small>${got}/${ACHIEVEMENTS.length}</small></h4>
         <div class="ach-grid">${ach}</div></div>

@@ -86,4 +86,7 @@ Required: `hp`, `speed`, `dmg`, `radius`. Also needs `id` and `name`.
 
 ## Reporting
 
-Loaded packs and any problems appear in the **Progress** panel (press `P`).
+Loaded packs and any problems appear in the **Progress** panel (press `P`): one row
+per pack with its weapon and enemy counts, then **one row per problem**, in the words
+`mods.js` reported it in — no console needed, which is the point on a phone. Every
+string there comes from the pack, so it is shown as text and never as markup.

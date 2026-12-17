@@ -3,6 +3,37 @@
 All notable changes to the Neon Engine and its games.
 Format: [Keep a Changelog](https://keepachangelog.com/). Versioning: [SemVer](https://semver.org/).
 
+## [1.25.5] — 2026-12-17
+
+> **Numbered 1.25.5.** A patch on `main`'s 1.25.4, cut from `main` and stacked on
+> nothing: `1.25.2` is claimed by PR #7 and `1.26.0`/`1.27.0` by #5/#6.
+
+### Fixed — the Progress panel says which pack is wrong, and a pack cannot write markup into it
+
+`docs/MODS.md` §Reporting promised "loaded packs and any problems appear in the
+Progress panel (press `P`)". `tests/mods.cjs` proved a pack lands in a running game;
+nothing had ever opened the panel a player is sent to. Reading it found two defects.
+
+- **The panel printed `${n} pack issue(s) — see console`.** That is a count and a
+  pointer at a console a phone does not have; it never said which pack or what was
+  wrong. Each problem sentence `mods.js` already builds is now its own row, verbatim.
+- **Every string in that section came from the pack and went into `innerHTML` raw.**
+  The pack's `name`, its enemy ids and the problem sentences built out of them — so a
+  pack called `<img src=x onerror=…>` ran its handler inside the panel. `esc()` in
+  `menus.js` is now the one door those strings pass through.
+
+`tests/panel.cjs` (23 assertions) serves three real packs as `<script>` tags before the
+game module — one good, one wrong in three ways, one named after markup — boots the
+example game through the shared harness, opens the panel the way the game does
+(`openMeta()`), and reads the DOM a player sees: the pack by name with its counts,
+**every** problem sentence present verbatim, one row per problem and no more, no
+`see console`, no `<img>` and no `<b onmouseover>` created, no handler run, and the
+documented way in — `KeyP` arms `progress` and the run's own update loop opens the
+panel. `npm test` is green end to end — pages 16, campaign 98, world 18, mods 31,
+panel 23, plus the port and smoke suites — and five mutations are each red on their
+own assertion: the old count line (4 red), the pack name unescaped (2), the problem
+text unescaped (2), all problems in one row (1), the section dropped.
+
 ## [1.25.4] — 2026-12-16
 
 > **Numbered 1.25.4.** `1.25.2` is claimed by open PR #7, `1.26.0`/`1.27.0` by
