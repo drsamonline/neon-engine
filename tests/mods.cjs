@@ -96,8 +96,52 @@ const FILES = {
   '/mods/override-pack.js': OVERRIDE_PACK,
 };
 
+/* --- discovery ---------------------------------------------------------
+
+`discoverMods()` was exported, mentioned in no document and called by nothing,
+so a `mods/index.json` a player wrote was never read. It is now a real loader,
+and the two things worth proving about one are that it loads what it names and
+that it refuses what it should not follow: an inline `javascript:`/`data:` URL,
+or a URL on another origin. A pack index is a file dropped into `mods/` — it may
+name the files beside it, and it must not be able to point the page elsewhere.
+
+So the index below lists two real packs, one that 404s, and five entries that
+must be refused, and the test asks a browser what happened. */
+const DISC_A = `window.NEON_MODS = window.NEON_MODS || [];
+window.NEON_MODS.push({ id: 'disc-a', name: 'Discovered A', version: '1.0.0',
+  weapons: [{ id: 'disc-rail', name: 'Disc Rail', kind: 'sniper',
+              damage: 233, rpm: 30, range: 250 }] });`;
+
+const DISC_B = `window.NEON_MODS = window.NEON_MODS || [];
+window.NEON_MODS.push({ id: 'disc-b', name: 'Discovered B', version: '1.0.0',
+  enemies: [{ id: 'disc-stalker', name: 'Disc Stalker', hp: 123, speed: 4,
+              dmg: 9, radius: 0.5 }] });`;
+
+/* Served on a second origin: if the index could reach it, this would run. */
+const EVIL_PACK = `window.__pwned = 'cross-origin';`;
+
 async function main() {
-  const server = await serve(PORT, { head: HEAD, files: FILES });
+  // A second server on its own port is a second origin, which is the point.
+  const foreign = await serve(0, { files: { '/mods/evil.js': EVIL_PACK } });
+  const foreignOrigin = 'http://127.0.0.1:' + foreign.address().port;
+
+  const INDEX = JSON.stringify({ mods: [
+    '/mods/disc-a.js',
+    { src: '/mods/disc-b.js', name: 'B' },
+    'javascript:window.__pwned="inline"',
+    'data:text/javascript,window.__pwned="data"',
+    foreignOrigin + '/mods/evil.js',
+    42,
+    { name: 'no src' },
+    '/mods/disc-a.js',
+    '/mods/disc-missing.js',
+  ] });
+
+  const server = await serve(PORT, { head: HEAD, files: Object.assign({}, FILES, {
+    '/mods/index.json': INDEX,
+    '/mods/disc-a.js': DISC_A,
+    '/mods/disc-b.js': DISC_B,
+  }) });
   const port = server.address().port;
   let browser;
   try {
@@ -236,9 +280,86 @@ async function main() {
     const noise = realErrors(errors);
     ok('the bad packs never reached the page as an error', noise.length === 0,
       noise.join(' | '));
+
+    // --- discovery ----------------------------------------------------
+    // After the assertions above, because discovery loads two more packs into
+    // `window.NEON_MODS` and registers them: the packs booted from `<script>`
+    // tags have already been read, and this page is done with them.
+    const d = await page.evaluate(async (foreign) => {
+      const M = await import('/mods.js');
+      const W = await import('/weapons.js');
+      const A = await import('/ai.js');
+      const before = (window.NEON_MODS || []).length;
+      const found = await M.discoverMods('/mods/');
+      const after = (window.NEON_MODS || []).map((p) => p.id);
+
+      // register them exactly as boot's applyMods() would have
+      const registered = (window.NEON_MODS || []).slice(before)
+        .map((p) => M.registerMod(p));
+
+      const none = await M.discoverMods('/nowhere/');
+      return {
+        found,
+        before, after, registered,
+        none,
+        pwned: window.__pwned,
+        rail: W.WEAPONS['disc-rail'] ? { damage: W.WEAPONS['disc-rail'].damage } : null,
+        stalker: A.ENEMY_TYPES['disc-stalker'] ? { hp: A.ENEMY_TYPES['disc-stalker'].hp } : null,
+        panelProblems: M.modProblems(),
+        foreign,
+      };
+    }, foreignOrigin);
+
+    const probs = d.found.problems.join(' | ');
+    ok('discovery loads the packs the index names, and only those',
+      d.found.packs.length === 3 && d.found.loaded.length === 2,
+      'packs ' + d.found.packs.length + ', loaded ' + d.found.loaded.length);
+    ok('the index was read, so there is no reason to report', d.found.reason === null,
+      String(d.found.reason));
+    ok('a pack listed as a bare path is loaded first',
+      d.found.loaded[0].endsWith('/mods/disc-a.js'), d.found.loaded.join(', '));
+    ok('a pack listed as {"src": ...} is loaded too',
+      d.found.loaded[1].endsWith('/mods/disc-b.js'), d.found.loaded.join(', '));
+    ok('both packs really ran, in index order',
+      d.after.length === d.before + 2 &&
+      d.after[d.after.length - 2] === 'disc-a' && d.after[d.after.length - 1] === 'disc-b',
+      d.after.join(', '));
+    ok('a discovered pack registers like any other',
+      d.registered[0] && d.registered[0].id === 'disc-a' && d.registered[0].weapons === 1,
+      JSON.stringify(d.registered));
+    ok('its weapon reached WEAPONS', d.rail && d.rail.damage === 233,
+      JSON.stringify(d.rail));
+    ok('its enemy reached ENEMY_TYPES', d.stalker && d.stalker.hp === 123,
+      JSON.stringify(d.stalker));
+
+    ok('an inline javascript: entry is refused, not followed',
+      probs.includes('is a javascript: URL, not a pack file'));
+    ok('an inline data: entry is refused',
+      probs.includes('is a data: URL, not a pack file'));
+    ok('a pack on another origin is refused by name',
+      probs.includes('is on ' + d.foreign + ', not this page'), probs);
+    ok('nothing from another origin ran', d.pwned === undefined, String(d.pwned));
+    ok('an entry that is not a path or {"src": ...} is named by its position',
+      probs.includes('entry 5 is not a pack path'), probs);
+    ok('an object with no src is named too', probs.includes('entry 6 is not a pack path'), probs);
+    ok('the same pack listed twice is refused the second time',
+      probs.includes('lists "/mods/disc-a.js" twice'), probs);
+    ok('a pack that 404s is reported, not silently missing',
+      probs.includes('disc-missing.js" did not load'), probs);
+    ok('a refused entry costs no request',
+      d.found.packs.every((u) => !u.includes('evil') && !u.startsWith('javascript')),
+      d.found.packs.join(', '));
+    ok('a page with no index says so instead of failing',
+      d.none.reason === 'no mods/index.json (HTTP 404)' && d.none.problems.length === 0,
+      JSON.stringify(d.none));
+    ok('what discovery refused reaches the Progress panel list',
+      d.panelProblems.some((p) => p.includes('is a javascript: URL')),
+      d.panelProblems.slice(-3).join(' | '));
+
   } finally {
     if (browser) await browser.close();
     server.close();
+    foreign.close();
   }
 
   if (failures.length) {

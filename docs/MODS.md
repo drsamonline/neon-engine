@@ -30,6 +30,39 @@ window.NEON_MODS.push({
 <script type="module" src="./survival.js"></script>
 ```
 
+### Or list the packs in `mods/index.json`
+
+A page that may carry several packs can list them in one file instead of editing
+the HTML each time. Entries are pack files beside the index — a bare path, or
+`{"src": "packs/other.js"}`:
+
+```json
+{ "mods": [ "my-pack.js", { "src": "packs/other.js", "name": "Other" } ] }
+```
+
+```js
+import { discoverMods } from './mods.js';
+
+const found = await discoverMods();        // reads ./mods/index.json
+// found.loaded   — the packs whose script ran
+// found.problems — every entry refused and every pack that failed to load
+const game = new GameBase(cfg);            // applyMods() reads them at boot
+```
+
+Call it **before** the game is created: a loaded pack only registers itself on
+`window.NEON_MODS`, and the engine reads that list exactly once, in `applyMods()`.
+
+An entry is refused, by its position in the list, when it is not a path — an
+inline `javascript:` or `data:` URL, or a URL on another origin. The index is a
+file you drop into `mods/`, and it may name the files beside it; it cannot point
+the page at code from somewhere else. A pack that fails to load is reported the
+same way, never silently skipped. This needs HTTP: a page opened from `file://`
+cannot fetch the index, and `discoverMods()` says so in `reason` rather than
+throwing.
+
+Nothing is required to use it — the `<script>` tag above works with no fetch at
+all, and is the wiring that works offline.
+
 ## Weapons
 
 Required: `id`, `name`, `kind`, `damage`, `rpm`, `range`. Everything else has a

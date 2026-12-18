@@ -151,15 +151,146 @@ export function modProblems() { return problems.slice(); }
 
 /* optional: discover packs listed in mods/index.json when served over HTTP.
    Purely a convenience — script-tag registration works with no fetch at all. */
+
+// A URL scheme is a colon after the scheme name. A pack path has none.
+const HAS_SCHEME = /^[a-z][a-z0-9+.-]*:/i;
+
 /**
- * Fetch `mods/index.json` and load the packs it lists. Needs HTTP, not file://.
+ * Load one pack as a classic script and answer whether it ran.
+ *
+ * `async = false` keeps insertion order even where the browser would otherwise
+ * start the second fetch before the first has executed, so a pack that a later
+ * entry depends on is already registered when that entry runs.
+ */
+function loadPackScript(href) {
+  return new Promise((resolve) => {
+    const el = document.createElement('script');
+    el.src = href;
+    el.async = false;
+    el.onload = () => resolve(true);
+    el.onerror = () => { el.remove(); resolve(false); };
+    document.head.appendChild(el);
+  });
+}
+
+/**
+ * Read `mods/index.json`, check what it lists, and load the packs it names.
+ *
+ * The index is a plain list of pack files, beside it:
+ *
+ *   { "mods": [ "my-pack.js", { "src": "packs/other.js", "name": "Other" } ] }
+ *
+ * **Call it before the game is created.** A loaded pack only pushes itself onto
+ * `window.NEON_MODS`, and the engine reads that list exactly once, in
+ * `applyMods()` at boot — so packs discovered after `new Game()` are loaded and
+ * reported but not applied:
+ *
+ *   import { discoverMods } from './mods.js';
+ *   const found = await discoverMods();      // './mods/index.json'
+ *   const game = new GameBase(cfg);          // applyMods() reads NEON_MODS here
+ *
+ * It answers `{ packs, loaded, problems, reason }` and never throws:
+ *
+ *   * `packs` — the same-origin URLs it accepted, in index order;
+ *   * `loaded` — the ones whose script actually ran;
+ *   * `problems` — every entry it refused and every pack that failed, in words
+ *     naming the entry by its position in the list. These are also added to the
+ *     module's problem list, so they appear in the Progress panel after boot;
+ *   * `reason` — why there was nothing to do at all (no fetch, no page, no
+ *     index, an index that is not JSON), or `null` when the index was read.
+ *
+ * An entry is refused rather than followed when it is not a path — an inline
+ * `javascript:` or `data:` URL, or a URL on another origin. The index is a file
+ * a player drops into `mods/`; it may name files beside it, and it must not be
+ * able to point the page at code from somewhere else.
+ *
+ * Needs HTTP, not `file://`: a page opened from disk cannot fetch the index, and
+ * `reason` says so.
  */
 export async function discoverMods(base = './mods/') {
-  if (typeof fetch !== 'function') return [];
+  const out = { packs: [], loaded: [], problems: [], reason: null };
+  const fail = (msg) => { out.problems.push(msg); problems.push(msg); };
+
+  if (typeof fetch !== 'function' || typeof document === 'undefined') {
+    out.reason = 'discovery needs a page served over http(s)';
+    return out;
+  }
+
+  const here = (typeof location !== 'undefined' && location.href) || '';
+  let origin = null;
+  let indexUrl = null;
   try {
-    const res = await fetch(base + 'index.json', { cache: 'no-cache' });
-    if (!res.ok) return [];
-    const idx = await res.json();
-    return Array.isArray(idx.mods) ? idx.mods : [];
-  } catch (_) { return []; }
+    origin = new URL(here).origin;
+    indexUrl = new URL('index.json', new URL(base, here)).href;
+  } catch (_) {
+    out.reason = `"${base}" is not a path this page can resolve`;
+    return out;
+  }
+
+  let idx = null;
+  try {
+    const res = await fetch(indexUrl, { cache: 'no-cache' });
+    if (!res.ok) {
+      out.reason = `no mods/index.json (HTTP ${res.status})`;
+      return out;
+    }
+    idx = await res.json();
+  } catch (e) {
+    out.reason = 'mods/index.json could not be read';
+    fail(`${out.reason}: ${(e && e.message) || e}`);
+    return out;
+  }
+
+  const list = idx && idx.mods;
+  if (!Array.isArray(list)) {
+    out.reason = 'mods/index.json has no "mods" list';
+    fail('mods/index.json has no "mods" list of pack files');
+    return out;
+  }
+
+  // Check every entry before loading any of them, so a refused entry costs no
+  // request and the report is complete even if a later pack never loads.
+  const seen = new Set();
+  const queue = [];
+  list.forEach((entry, i) => {
+    const src = typeof entry === 'string' ? entry
+      : (entry && typeof entry.src === 'string' ? entry.src : null);
+    if (src === null) {
+      fail(`mods/index.json entry ${i} is not a pack path or {"src": ...}`);
+      return;
+    }
+    const text = src.trim();
+    if (!text) { fail(`mods/index.json entry ${i} is an empty path`); return; }
+    if (HAS_SCHEME.test(text)) {
+      const scheme = text.split(':')[0].toLowerCase();
+      // http(s) is a real location and is judged by its origin below; every
+      // other scheme (javascript:, data:, blob:, file:) is code or a local
+      // path wearing the shape of a URL, and is refused by name.
+      if (scheme !== 'http' && scheme !== 'https') {
+        fail(`mods/index.json entry ${i} "${text}" is a ${scheme}: URL, not a pack file`);
+        return;
+      }
+    }
+    let url = null;
+    try { url = new URL(text, indexUrl); }
+    catch (_) { fail(`mods/index.json entry ${i} "${text}" is not a path`); return; }
+    if (url.origin !== origin) {
+      fail(`mods/index.json entry ${i} "${text}" is on ${url.origin}, not this page's origin`);
+      return;
+    }
+    if (seen.has(url.href)) {
+      fail(`mods/index.json lists "${text}" twice`);
+      return;
+    }
+    seen.add(url.href);
+    queue.push(url.href);
+  });
+
+  for (const href of queue) {
+    out.packs.push(href);
+    // eslint-disable-next-line no-await-in-loop -- order is the contract
+    if (await loadPackScript(href)) out.loaded.push(href);
+    else fail(`pack "${href}" did not load`);
+  }
+  return out;
 }

@@ -3,6 +3,46 @@
 All notable changes to the Neon Engine and its games.
 Format: [Keep a Changelog](https://keepachangelog.com/). Versioning: [SemVer](https://semver.org/).
 
+## [1.25.7] — 2026-12-19
+
+> **Numbered 1.25.7.** A patch on `main`'s 1.25.6, cut from `main` and stacked on
+> nothing: `1.25.2` is claimed by PR #7 and `1.26.0`/`1.27.0` by #5/#6, and all four
+> open PRs touch `campaign.js` — this touches `mods.js`, which none of them do.
+
+### Added — `mods/index.json` is now a file the engine actually reads
+
+`discoverMods()` was exported, described in no document and called by nothing, so the
+one thing it existed for — listing packs in a file instead of editing the HTML — did
+not work: it fetched the index, handed back the raw array, loaded none of it, and no
+code path ever asked. It is now a loader with a contract, and `docs/MODS.md` documents
+it beside the `<script>` tag (which is unchanged and still the wiring that works with
+the network unplugged).
+
+```js
+const found = await discoverMods();   // ./mods/index.json
+const game = new GameBase(cfg);       // applyMods() reads the packs at boot
+```
+
+It answers `{ packs, loaded, problems, reason }` and never throws. An entry is a pack
+path beside the index, or `{"src": ...}`; it is refused **by its position in the list**
+when it is not a path — an inline `javascript:` or `data:` URL, a URL on another
+origin, an entry that is neither shape, or the same pack listed twice. A pack whose
+script fails to load is reported as `did not load` rather than vanishing, and a page
+with no index answers `reason: "no mods/index.json (HTTP 404)"` instead of an empty
+array that means nothing. Everything refused goes into the module's problem list, so
+it reaches the Progress panel (`P`) like every other mod problem.
+
+The origin rule is the one worth stating: a pack index is a file a player drops into
+`mods/`, and it must not be able to point the page at code from somewhere else.
+
+`tests/mods.cjs` 31 → 50 assertions. It serves a real index beside a second server on
+another origin and asks a browser what happened: two packs load and register in index
+order, their weapon and enemy reach `WEAPONS` and `ENEMY_TYPES`, the cross-origin pack
+does not run (`window.__pwned` stays undefined), the inline entries are refused, the
+duplicate is refused the second time, the 404 is reported, and a page with no index
+says so. Four mutations each went red on its own assertions: no origin check (4 red),
+no scheme refusal (3), no duplicate check (3), `loaded` filled without loading (6).
+
 ## [1.25.6] — 2026-12-18
 
 > **Numbered 1.25.6.** A patch on `main`'s 1.25.5, cut from `main` and stacked on
