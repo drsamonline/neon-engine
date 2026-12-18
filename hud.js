@@ -129,6 +129,7 @@ export class HUD {
       <div id="centerbottom">
         <div id="prompt" class="hidden"></div>
         <div id="usehint" class="hidden">PRESS F</div>
+        <div id="callout" class="hidden" role="log" aria-live="polite" aria-label="Enemy callouts"></div>
       </div>
       <canvas id="framegraph" width="260" height="58" class="hidden"></canvas>
       <pre id="debug" class="hidden"></pre>`;
@@ -492,6 +493,19 @@ export class HUD {
       setTimeout(() => el.remove(), 400); }, 1900);
     while (n.children.length > 3) n.removeChild(n.firstChild);
     this._fitCentre();
+  }
+
+  /* A caption for a sound that carries words — the settings panel's "Enemy
+     callouts". One line, newest wins: a firefight produces several barks in a
+     second and a queue of them would scroll the prompt off the screen. It is
+     textContent, never markup, because the enemy's name is content. */
+  callout(text) {
+    const el = this.$('#callout');
+    if (!el) return;
+    el.textContent = String(text);
+    el.classList.remove('hidden');
+    clearTimeout(this._calloutT);
+    this._calloutT = setTimeout(() => el.classList.add('hidden'), 2200);
   }
 
   /* The centre column holds the objective, boss bar, safe-zone notice, waypoint,

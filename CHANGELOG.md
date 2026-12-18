@@ -3,6 +3,47 @@
 All notable changes to the Neon Engine and its games.
 Format: [Keep a Changelog](https://keepachangelog.com/). Versioning: [SemVer](https://semver.org/).
 
+## [1.25.6] — 2026-12-18
+
+> **Numbered 1.25.6.** A patch on `main`'s 1.25.5, cut from `main` and stacked on
+> nothing: `1.25.2` is claimed by PR #7 and `1.26.0`/`1.27.0` by #5/#6, and all four
+> open PRs touch `campaign.js` — so this touches none of it.
+
+### Fixed — the settings panel shows what the engine is doing, and its switches do something
+
+Three defects, one panel, and none of them raised an error:
+
+- **The "Music" row read the literal word `undefined`.** `musicStyle` had a row and no
+  entry in `DEFAULTS`, so `get('musicStyle')` answered `undefined` and the cycle
+  button printed it. It now defaults to `auto`, and `show()` is total — a value with
+  no name renders as `—`, never as a string nothing chose.
+- **Four rows drew OFF while the engine had them ON.** `motionBlur`,
+  `depthOfField`, `filmGrain` and `oneHanded` had a row and no default either. The
+  panel drew OFF; the engine read `get('motionBlur') === false ? 0 : …`, and
+  `undefined` is not `false`, so motion blur and depth of field were live the moment
+  bloom was switched on. All four are now in `DEFAULTS`, matching the `performance`
+  preset the first launch uses.
+- **Two switches changed nothing.** `sprintToggle` and `subtitles` had a default, a
+  row and no consumer at all. `player.js` now asks `input.sprinting(toggleMode)` — the
+  function that has watched the key's rising edge since it was written and was never
+  called — so sprint is hold **or** toggle; and an enemy bark now writes the caption
+  the "Enemy callouts" row promised, through a new `hud.callout(text)` line that is
+  `aria-live` and takes text, never markup (a content pack supplies the enemy's name).
+
+`PANEL_ROWS` is now exported, because the panel's rows are a promise to the player and
+not a private layout detail. `tests/settings.cjs` (20 assertions) checks it both ways —
+every row names a key `DEFAULTS` holds, every default is read by a module the engine
+loads — and then in a booted game: the panel opens with no `undefined` cell, the Music
+row agrees with the engine, bloom-on leaves the blur and grain rows reading OFF *and*
+their pass values at 0, hold-sprint stops on release while toggle-sprint keeps running
+until the next tap, and a pack that names an enemy `<img src=x onerror=…>` puts that
+text in the caption without creating an element or running a handler. Five mutations
+are each red on their own assertion: the player reading `input.sprint` again (2), the
+`musicStyle` default removed (3), the subtitle wiring deleted (3), the caption written
+through `innerHTML` (1), and a default left with no reader. The rest of the suite is unchanged — port 8, pages 16,
+campaign 98, world 18, mods 31, panel 23 — so the suite is 194 → 214 assertions across
+eight files plus the smoke boot, and `npm test` is green end to end.
+
 ## [1.25.5] — 2026-12-17
 
 > **Numbered 1.25.5.** A patch on `main`'s 1.25.4, cut from `main` and stacked on

@@ -32,6 +32,16 @@ export const DEFAULTS = {
   showFps: true,
   weaponTheme: 'neon',
   bloom: false,
+  // The four post-processing toggles and the one-handed layout had a row in the
+  // panel and no entry here, so `get()` answered `undefined`: the panel drew them
+  // OFF while the engine read `undefined !== false` and left motion blur and
+  // depth of field ON (1.25.6). Every key the panel can draw must have a default,
+  // and `tests/settings.cjs` now fails if one does not.
+  motionBlur: false,
+  depthOfField: false,
+  filmGrain: false,
+  oneHanded: false,
+  musicStyle: 'auto',
   reducedMotion: false,
   hudScale: 1.0,
   colorblind: 'off',
@@ -41,6 +51,49 @@ export const DEFAULTS = {
   immersive: false, limitFlashes: false,
   binds: null,          // null = the engine defaults
 };
+
+/**
+ * Every row the settings panel can draw: `[key, label, kind, ...]`.
+ *
+ * Exported because it is a promise to the player, not a private layout detail:
+ * a row whose key is not in `DEFAULTS` draws a value nothing ever set (the
+ * "Music" row said the literal word `undefined` for three releases), and a row
+ * whose key nothing reads is a toggle that does nothing. `tests/settings.cjs`
+ * checks both against this list.
+ */
+export const PANEL_ROWS = [
+  ['sensitivity', 'Look sensitivity', 'range', 0.3, 2.5, 0.05],
+  ['fov', 'Field of view', 'range', 60, 110, 1],
+  ['volume', 'Sound volume', 'range', 0, 1, 0.05],
+  ['musicVolume', 'Music volume', 'range', 0, 1, 0.05],
+  ['invertY', 'Invert look (Y)', 'bool'],
+  ['sprintToggle', 'Sprint: toggle instead of hold', 'bool'],
+  ['shake', 'Screen shake', 'bool'],
+  ['rotateMap', 'Rotate minimap with heading', 'bool'],
+  ['quality', 'Graphics preset', 'cycle', ['performance', 'balanced', 'quality']],
+  ['renderScale', 'Render scale (fixes lag)', 'range', 0.5, 1, 0.05],
+  ['shadows', 'Shadows', 'bool'],
+  ['autoQuality', 'Auto-adjust quality', 'bool'],
+  ['showFps', 'Show FPS counter', 'bool'],
+  ['bloom', 'Bloom', 'bool'],
+  ['reducedMotion', 'Reduce motion (no shake/bob)', 'bool'],
+  ['hudScale', 'HUD size', 'range', 0.75, 1.5, 0.05],
+  ['colorblind', 'Colour-blind palette', 'cycle', ['off', 'deuter', 'protan', 'tritan']],
+  ['difficulty', 'Difficulty', 'cycle', ['story', 'normal', 'hard', 'nightmare']],
+  ['subtitles', 'Enemy callouts', 'bool'],
+  ['hudMinimap', 'Show minimap', 'bool'],
+  ['hudCompass', 'Show compass', 'bool'],
+  ['hudKillfeed', 'Show kill feed', 'bool'],
+  ['hudCredit', 'Show credit line', 'bool'],
+  ['immersive', 'Immersive (hide HUD)', 'bool'],
+  ['limitFlashes', 'Limit screen flashes', 'bool'],
+  ['musicStyle', 'Music', ['auto', 'calm', 'combat', 'off']],
+  ['motionBlur', 'Motion blur', 'bool'],
+  ['depthOfField', 'Depth of field', 'bool'],
+  ['filmGrain', 'Film grain', 'bool'],
+  ['oneHanded', 'One-handed layout', 'bool'],
+  ['weaponTheme', 'Weapon colour', 'cycle'],
+];
 
 /**
  * Load, validate, persist and notify on settings changes.
@@ -80,39 +133,7 @@ export class Settings {
 
   /* build a settings panel into a container element */
   buildPanel(onChange, input, onPreset) {
-    const rows = [
-      ['sensitivity', 'Look sensitivity', 'range', 0.3, 2.5, 0.05],
-      ['fov', 'Field of view', 'range', 60, 110, 1],
-      ['volume', 'Sound volume', 'range', 0, 1, 0.05],
-      ['musicVolume', 'Music volume', 'range', 0, 1, 0.05],
-      ['invertY', 'Invert look (Y)', 'bool'],
-      ['sprintToggle', 'Sprint: toggle instead of hold', 'bool'],
-      ['shake', 'Screen shake', 'bool'],
-      ['rotateMap', 'Rotate minimap with heading', 'bool'],
-      ['quality', 'Graphics preset', 'cycle', ['performance', 'balanced', 'quality']],
-      ['renderScale', 'Render scale (fixes lag)', 'range', 0.5, 1, 0.05],
-      ['shadows', 'Shadows', 'bool'],
-      ['autoQuality', 'Auto-adjust quality', 'bool'],
-      ['showFps', 'Show FPS counter', 'bool'],
-      ['bloom', 'Bloom', 'bool'],
-      ['reducedMotion', 'Reduce motion (no shake/bob)', 'bool'],
-      ['hudScale', 'HUD size', 'range', 0.75, 1.5, 0.05],
-      ['colorblind', 'Colour-blind palette', 'cycle', ['off', 'deuter', 'protan', 'tritan']],
-      ['difficulty', 'Difficulty', 'cycle', ['story', 'normal', 'hard', 'nightmare']],
-      ['subtitles', 'Enemy callouts', 'bool'],
-      ['hudMinimap', 'Show minimap', 'bool'],
-      ['hudCompass', 'Show compass', 'bool'],
-      ['hudKillfeed', 'Show kill feed', 'bool'],
-      ['hudCredit', 'Show credit line', 'bool'],
-      ['immersive', 'Immersive (hide HUD)', 'bool'],
-      ['limitFlashes', 'Limit screen flashes', 'bool'],
-      ['musicStyle', 'Music', ['auto', 'calm', 'combat', 'off']],
-      ['motionBlur', 'Motion blur', 'bool'],
-      ['depthOfField', 'Depth of field', 'bool'],
-      ['filmGrain', 'Film grain', 'bool'],
-      ['oneHanded', 'One-handed layout', 'bool'],
-      ['weaponTheme', 'Weapon colour', 'cycle'],
-    ];
+    const rows = PANEL_ROWS;
     const el = document.createElement('div');
     el.className = 'settings-grid';
 
@@ -165,7 +186,11 @@ export class Settings {
       row.className = 'set-row';
       if (kind === 'cycle') {
         const opts = (opts0 && opts0.length) ? opts0 : Object.keys(THEMES);
-        const show = (v) => (THEMES[v] ? THEMES[v].name : v.charAt(0).toUpperCase() + v.slice(1));
+        // Total on purpose: a value with no name must read as something a player
+        // can understand, never as the literal string "undefined".
+        const show = (v) => (v === undefined || v === null || v === '')
+          ? '\u2014'
+          : (THEMES[v] ? THEMES[v].name : String(v).charAt(0).toUpperCase() + String(v).slice(1));
         row.innerHTML = `<label>${label}</label>
           <button class="set-toggle on" style="grid-column:2 / span 2">${show(this.get(key))}</button>`;
         const btn = row.querySelector('.set-toggle');

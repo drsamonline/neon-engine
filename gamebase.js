@@ -29,6 +29,10 @@ import { Particles } from './particles.js';
 import { AudioManager } from './audio.js';
 import { clamp, damp, lerp } from './core.js';
 
+/* What a bark means, in words. `_enemySound()` is handed the kind and this is the
+   one place that turns it into the caption a hearing-impaired player reads. */
+const CALLOUT_WORD = { spot: 'has seen you', death: 'is down', surrender: 'is surrendering' };
+
 /**
  * The game shell: loop, renderer, scenes, screens and the transition between them.
  */
@@ -782,7 +786,8 @@ export class GameBase {
       // player (unaffected by bullet time)
       if (!(this.vehicles && this.vehicles.driving))
         this.player.update(dt, this.input, { jump: this.input.once('jump'), crouch: this.input.crouch,
-          prone: this.input.prone, leanL: this.input.leanL, leanR: this.input.leanR });
+          prone: this.input.prone, leanL: this.input.leanL, leanR: this.input.leanR,
+          sprintToggle: this.settings.get('sprintToggle') });
       else this.player.applyToCamera(dt);
       if (this.player.grabLock && this.input.once('melee')) this.player.breakFree();
       // crafting results are applied here, not in the shop
@@ -1297,6 +1302,12 @@ export class GameBase {
     const dz = e.group.position.z - this.player.pos.z;
     const near = Math.hypot(dx, dz) < 60;
     if (!near) return;
+    // A bark is a sound with no words, and the settings panel offers
+    // "Enemy callouts" — so the caption is the words. It goes through the HUD's
+    // callout line, which is `aria-live` and does not take markup.
+    if (this.settings.get('subtitles') && this.hud && this.hud.callout) {
+      this.hud.callout(`${e.t.name} \u2014 ${CALLOUT_WORD[kind] || CALLOUT_WORD.spot}`);
+    }
     this.audio.at(() => {
       if (kind === 'scream') this.audio.scream();
       else if (kind === 'death') this.audio.bark('death', e.t.name);

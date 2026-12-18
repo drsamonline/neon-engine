@@ -253,7 +253,15 @@ Both: `show(progression)` · `close()` · `update(dt, player, input)`.
 `setWaypoint` · `setWaypointHud` · `setPrompt` · `setAlly` · `setThrowable` ·
 `eliteBars(list)` · `drawMinimap` · `drawFullMap` · `fullMapToWorld(cx, cy, player)` ·
 `toggleCategory(cat)` · `applyVisibility(opts)` · `setImmersive(on)` ·
-`pushFrame(ms)` · `drawFrameGraph(show)` · `bloodHit` · `flashDamage`
+`pushFrame(ms)` · `drawFrameGraph(show)` · `bloodHit` · `flashDamage` ·
+`callout(text)`
+
+`callout(text)` is the one-line caption under the crosshair: it takes TEXT, not
+markup (the enemy's name is content, and a content pack supplies it), it replaces
+whatever is already there rather than queueing — a firefight produces several barks
+in a second — and it is `aria-live="polite"`, so a screen reader announces it. The
+settings panel's "Enemy callouts" switch is what decides whether `_enemySound()`
+calls it.
 
 Callbacks: `onWaypoint(wp)`
 
@@ -264,7 +272,17 @@ Tunables: `threshold` · `strength` · `motion` · `dof` · `grain` · `raysStre
 `sunUv`
 
 ### `settings.js` — `new Settings(key)`
-`get(k)` · `set(k, v)` · `all()` · `reset()`. Every key is in `DEFAULTS`.
+`get(k)` · `set(k, v)` · `all()` · `reset()` · `applyQuality(name)` ·
+`buildPanel(onChange, input, onPreset)` · `DEFAULTS` · `QUALITY_PRESETS` ·
+`PANEL_ROWS`
+
+Every key is in `DEFAULTS`, and `PANEL_ROWS` is the list of rows the panel draws —
+`[key, label, kind, …]`, where `kind` is `bool`, `range` or `cycle`. The two must
+agree in both directions, and `tests/settings.cjs` fails if they do not: a row
+without a default draws a value nothing ever set, and a default nothing reads is a
+toggle that does nothing. `hooks`-style options for the panel are `onChange`
+(repaint after a change), `input` (draws the key-binding section) and `onPreset`
+(the quality preset rewrote the individual toggles).
 
 ### `input.js`
 `new Input(canvas)` · `ACTIONS` · `keyLabel(code)`

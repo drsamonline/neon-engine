@@ -206,7 +206,14 @@ export class Player {
 
     // ---- stamina / run ----
     const moving = (fwd || str);
-    const wantRun = input.sprint && moving && this.stamina > 1;
+    // Sprint may be HOLD or TOGGLE, per the settings panel. `input.sprinting()`
+    // is the one place that knows the difference (it watches the key's rising
+    // edge); reading `input.sprint` straight from here made the panel's
+    // "Sprint: toggle instead of hold" a switch that changed nothing (1.25.6).
+    const run = (opts.sprintToggle && typeof input.sprinting === 'function')
+      ? input.sprinting(true)
+      : input.sprint;
+    const wantRun = run && moving && this.stamina > 1;
     if (wantRun) this.stamina = Math.max(0, this.stamina - 18 * dt);
     else this.stamina = Math.min(this.maxStamina, this.stamina + 12 * dt);
     const zoomSlow = 1 - this.zoom * 0.45;

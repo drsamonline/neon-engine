@@ -1,6 +1,6 @@
 {
   "name": "neon-engine",
-  "version": "1.25.5",
+  "version": "1.25.6",
   "description": "A small, dependency-light WebGL engine for open-world browser shooters. Zero asset files: the city, textures and sound are all generated in code.",
   "author": "Dr. Sohil Momin",
   "license": "PolyForm-Noncommercial-1.0.0",
@@ -20,14 +20,15 @@
   ],
   "scripts": {
     "serve": "python3 -m http.server 8080",
-    "test": "node tests/port.cjs && node tests/pages.cjs && node tests/campaign.cjs && node tests/smoke.cjs && node tests/world.cjs && node tests/mods.cjs && node tests/panel.cjs",
+    "test": "node tests/port.cjs && node tests/pages.cjs && node tests/campaign.cjs && node tests/settings.cjs && node tests/smoke.cjs && node tests/world.cjs && node tests/mods.cjs && node tests/panel.cjs",
     "test:pages": "node tests/pages.cjs",
     "test:campaign": "node tests/campaign.cjs",
     "test:smoke": "node tests/smoke.cjs",
     "test:world": "node tests/world.cjs",
     "test:port": "node tests/port.cjs",
     "test:mods": "node tests/mods.cjs",
-    "test:panel": "node tests/panel.cjs"
+    "test:panel": "node tests/panel.cjs",
+    "test:settings": "node tests/settings.cjs"
   },
   "engines": {
     "node": ">=18"

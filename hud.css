@@ -421,6 +421,14 @@ body.one-handed #prompt{bottom:210px}
   pointer-events:none;z-index:6}
 #centerbottom > *{position:static;top:auto;left:auto;right:auto;bottom:auto;transform:none;margin:0}
 
+/* an enemy callout is a caption for a sound, so it reads like one: quiet, one
+   line, and it never grows the column (a long type name is ellipsised) */
+#callout{max-width:min(560px,86vw);padding:4px 10px;border-radius:4px;
+  background:rgba(6,10,16,.72);border:1px solid rgba(120,200,255,.22);
+  color:#cfe9ff;font-size:12px;letter-spacing:.08em;text-align:center;
+  text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#callout.hidden{display:none}
+
 /* the boss bar keeps its own width inside the column */
 #centertop #bossbar{width:min(460px,72vw)}
 #centertop #notif{width:100%}
