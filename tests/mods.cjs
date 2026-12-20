@@ -117,6 +117,15 @@ window.NEON_MODS.push({ id: 'disc-b', name: 'Discovered B', version: '1.0.0',
   enemies: [{ id: 'disc-stalker', name: 'Disc Stalker', hp: 123, speed: 4,
               dmg: 9, radius: 0.5 }] });`;
 
+/* A file in `mods/` that is not a pack: it runs cleanly and registers nothing.
+   Before this test it was reported as `loaded`, because a classic script fires
+   `load` whether or not it ever pushed a pack. */
+const EMPTY_PACK = `window.__emptyRan = true;`;
+
+/* A pack whose own body throws before it pushes. `load` still fires. */
+const THROWING_PACK = `window.__throwingRan = true;
+throw new Error('this pack is broken');`;
+
 /* Served on a second origin: if the index could reach it, this would run. */
 const EVIL_PACK = `window.__pwned = 'cross-origin';`;
 
@@ -135,12 +144,18 @@ async function main() {
     { name: 'no src' },
     '/mods/disc-a.js',
     '/mods/disc-missing.js',
+    // appended, so the positions named by the refusal assertions stay put
+    { src: '/mods/empty.js', name: 'Empty Pack' },
+    { src: '/mods/throws.js', name: 'Throwing Pack' },
+    { src: '/mods/disc-gone.js', name: 'Gone Pack' },
   ] });
 
   const server = await serve(PORT, { head: HEAD, files: Object.assign({}, FILES, {
     '/mods/index.json': INDEX,
     '/mods/disc-a.js': DISC_A,
     '/mods/disc-b.js': DISC_B,
+    '/mods/empty.js': EMPTY_PACK,
+    '/mods/throws.js': THROWING_PACK,
   }) });
   const port = server.address().port;
   let browser;
@@ -307,12 +322,14 @@ async function main() {
         stalker: A.ENEMY_TYPES['disc-stalker'] ? { hp: A.ENEMY_TYPES['disc-stalker'].hp } : null,
         panelProblems: M.modProblems(),
         foreign,
+        emptyRan: window.__emptyRan === true,
+        throwingRan: window.__throwingRan === true,
       };
     }, foreignOrigin);
 
     const probs = d.found.problems.join(' | ');
     ok('discovery loads the packs the index names, and only those',
-      d.found.packs.length === 3 && d.found.loaded.length === 2,
+      d.found.packs.length === 6 && d.found.loaded.length === 2,
       'packs ' + d.found.packs.length + ', loaded ' + d.found.loaded.length);
     ok('the index was read, so there is no reason to report', d.found.reason === null,
       String(d.found.reason));
@@ -346,6 +363,28 @@ async function main() {
       probs.includes('lists "/mods/disc-a.js" twice'), probs);
     ok('a pack that 404s is reported, not silently missing',
       probs.includes('disc-missing.js" did not load'), probs);
+
+    /* A script that ran is not a pack that loaded. Both files below fire `load`
+       exactly like a good pack and register nothing; both used to be counted in
+       `loaded`, so the Progress panel said a pack had arrived when it had not. */
+    ok('a file that runs but registers no pack is not counted as loaded',
+      !d.found.loaded.some((u) => u.endsWith('/mods/empty.js')),
+      d.found.loaded.join(', '));
+    ok('and it is named by the index, not by its URL',
+      probs.includes('pack "Empty Pack" ran but registered nothing'),
+      probs);
+    ok('a pack whose own body throws is not counted as loaded either',
+      !d.found.loaded.some((u) => u.endsWith('/mods/throws.js')) &&
+      probs.includes('pack "Throwing Pack" ran but registered nothing'), probs);
+    ok('the two files did run — it is the registration that is missing',
+      d.emptyRan === true && d.throwingRan === true,
+      'empty ' + d.emptyRan + ', throwing ' + d.throwingRan);
+    ok("the index's own name labels a pack that never arrived",
+      probs.includes('pack "Gone Pack" did not load'), probs);
+    ok('the packs that did register are still the two real ones',
+      d.after.filter((id) => id === 'disc-a').length === 1 &&
+      d.after.filter((id) => id === 'disc-b').length === 1,
+      d.after.join(', '));
     ok('a refused entry costs no request',
       d.found.packs.every((u) => !u.includes('evil') && !u.startsWith('javascript')),
       d.found.packs.join(', '));

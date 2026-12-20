@@ -173,6 +173,14 @@ function loadPackScript(href) {
   });
 }
 
+/* How many packs have registered themselves so far. A pack registers by pushing
+   onto `window.NEON_MODS`, so the length of that list before and after a script
+   ran is the only evidence the browser gives us that it became a pack. */
+function registeredCount() {
+  return (typeof window !== 'undefined' && Array.isArray(window.NEON_MODS))
+    ? window.NEON_MODS.length : 0;
+}
+
 /**
  * Read `mods/index.json`, check what it lists, and load the packs it names.
  *
@@ -192,12 +200,18 @@ function loadPackScript(href) {
  * It answers `{ packs, loaded, problems, reason }` and never throws:
  *
  *   * `packs` — the same-origin URLs it accepted, in index order;
- *   * `loaded` — the ones whose script actually ran;
+ *   * `loaded` — the ones that actually became packs: their script ran **and**
+ *     they pushed a pack onto `window.NEON_MODS`. A script that runs and
+ *     registers nothing is a problem, not a load;
  *   * `problems` — every entry it refused and every pack that failed, in words
  *     naming the entry by its position in the list. These are also added to the
  *     module's problem list, so they appear in the Progress panel after boot;
  *   * `reason` — why there was nothing to do at all (no fetch, no page, no
  *     index, an index that is not JSON), or `null` when the index was read.
+ *
+ * An entry's optional `name` is the label every message uses for it, so an
+ * index that says `{ "src": "packs/other.js", "name": "Other" }` is told about
+ * `"Other"` rather than a URL.
  *
  * An entry is refused rather than followed when it is not a path — an inline
  * `javascript:` or `data:` URL, or a URL on another origin. The index is a file
@@ -261,6 +275,10 @@ export async function discoverMods(base = './mods/') {
     }
     const text = src.trim();
     if (!text) { fail(`mods/index.json entry ${i} is an empty path`); return; }
+    /* The index may label an entry with its own `name`; every message below
+       names the pack the way the person who wrote the index named it. */
+    const label = (entry && typeof entry === 'object' && typeof entry.name === 'string'
+      && entry.name.trim()) ? entry.name.trim() : text;
     if (HAS_SCHEME.test(text)) {
       const scheme = text.split(':')[0].toLowerCase();
       // http(s) is a real location and is judged by its origin below; every
@@ -283,14 +301,24 @@ export async function discoverMods(base = './mods/') {
       return;
     }
     seen.add(url.href);
-    queue.push(url.href);
+    queue.push({ href: url.href, label });
   });
 
-  for (const href of queue) {
+  for (const { href, label } of queue) {
     out.packs.push(href);
+    const before = registeredCount();
     // eslint-disable-next-line no-await-in-loop -- order is the contract
-    if (await loadPackScript(href)) out.loaded.push(href);
-    else fail(`pack "${href}" did not load`);
+    const ran = await loadPackScript(href);
+    if (!ran) { fail(`pack "${label}" did not load`); continue; }
+    /* A script that ran is not a pack that loaded. A file with a typo, one that
+       throws before it pushes, or one that was never a pack at all fires `load`
+       exactly like a good one — and used to be reported as loaded, with nothing
+       in the Progress panel to say the pack never arrived. */
+    if (registeredCount() === before) {
+      fail(`pack "${label}" ran but registered nothing on window.NEON_MODS`);
+      continue;
+    }
+    out.loaded.push(href);
   }
   return out;
 }

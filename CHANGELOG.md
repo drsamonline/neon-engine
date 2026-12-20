@@ -3,6 +3,31 @@
 All notable changes to the Neon Engine and its games.
 Format: [Keep a Changelog](https://keepachangelog.com/). Versioning: [SemVer](https://semver.org/).
 
+## [1.25.8] — 2026-12-20
+
+> **Numbered 1.25.8.** A patch on `main`'s 1.25.7, cut from `main` and stacked on
+> nothing: the four open PRs (#4–#7) touch `campaign.js`, and this touches `mods.js`
+> and its test.
+
+### Fixed — a script that ran is not a pack that loaded
+
+`discoverMods()` counted a pack as `loaded` when its `<script>` fired `load`. A
+classic script fires `load` whether or not its body ever pushed anything, so a file
+dropped into `mods/` with a typo in it, or one that threw before it registered, was
+reported as loaded — and the Progress panel (`P`) said a pack had arrived when the
+game had never seen it. Measured on the test's own index: two such files were
+counted in `loaded`, and the panel showed nothing wrong.
+
+`loaded` now means the pack registered: `window.NEON_MODS` is counted before and
+after each script runs, and a script that leaves the count where it found it is
+reported *"ran but registered nothing on window.NEON_MODS"* and kept out of
+`loaded`. The index's optional `name` — documented since 1.25.7 and read by
+nothing — is now the label every problem message uses, so `{"src": "...",
+"name": "Other"}` is reported as `"Other"` rather than as a full URL.
+
+`tests/mods.cjs` 50 → 56 assertions, with a real non-pack file and a pack that
+throws served beside the real ones; four mutations red on their own assertions.
+
 ## [1.25.7] — 2026-12-19
 
 > **Numbered 1.25.7.** A patch on `main`'s 1.25.6, cut from `main` and stacked on

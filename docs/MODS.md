@@ -44,13 +44,21 @@ the HTML each time. Entries are pack files beside the index — a bare path, or
 import { discoverMods } from './mods.js';
 
 const found = await discoverMods();        // reads ./mods/index.json
-// found.loaded   — the packs whose script ran
-// found.problems — every entry refused and every pack that failed to load
+// found.loaded   — the packs that actually registered (see below)
+// found.problems — every entry refused and every pack that did not arrive
 const game = new GameBase(cfg);            // applyMods() reads them at boot
 ```
 
 Call it **before** the game is created: a loaded pack only registers itself on
 `window.NEON_MODS`, and the engine reads that list exactly once, in `applyMods()`.
+
+`loaded` means the pack **registered itself** — its script ran *and* it pushed a
+pack onto `window.NEON_MODS`. A script that runs and registers nothing (a file
+with a typo, one that throws before it pushes, one that was never a pack) fires
+`load` exactly like a good pack, so it is reported as a problem instead of being
+counted: *"ran but registered nothing on window.NEON_MODS"*. An entry's optional
+`name` is the label every message uses for it, so `{"src": "packs/other.js",
+"name": "Other"}` is reported as `"Other"` rather than as a URL.
 
 An entry is refused, by its position in the list, when it is not a path — an
 inline `javascript:` or `data:` URL, or a URL on another origin. The index is a
