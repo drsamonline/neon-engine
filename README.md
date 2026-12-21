@@ -205,3 +205,13 @@ Free, offline, accountless — and staying that way. If it earned its keep:
 | Email | [sohilmomin2000@gmail.com](mailto:sohilmomin2000@gmail.com) |
 
 Nothing is gated behind it: no accounts, no tracking, no network requests.
+
+## Tests
+
+`node test-node.js` runs all eight suites in one go and prints the total, which is the number
+this section states:
+
+```
+node test-node.js
+239 passed, 0 failed
+```
