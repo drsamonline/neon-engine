@@ -3,6 +3,47 @@
 All notable changes to the Neon Engine and its games.
 Format: [Keep a Changelog](https://keepachangelog.com/). Versioning: [SemVer](https://semver.org/).
 
+## [1.25.9] — 2026-12-22
+
+> **Numbered 1.25.9.** A patch on `main`'s 1.25.8, cut from `main` and stacked on
+> nothing: the four open PRs (#4–#7) touch `campaign.js`, and this touches
+> `example/game.js`, `example/mods/`, `docs/MODS.md` and two test files.
+
+### Fixed — the documented way to add a pack without editing a page was called by nothing
+
+`docs/MODS.md` has documented `discoverMods()` since 1.25.7, with a `mods/index.json`
+a player can list packs in and a call to make before the game is built. The example
+boot — the file the docs tell you to copy — never made that call. So the file-index
+path was exercised by its own test and by no shipped boot: a player who followed
+MODS.md and wrote an index got nothing, and nothing said so.
+
+`example/game.js` now discovers before it builds:
+
+```js
+const mods = await discoverMods(new URL('./mods/', import.meta.url).href);
+const game = new GameBase(document.getElementById('game'), { … });
+```
+
+The order is the contract — `applyMods()` reads `window.NEON_MODS` exactly once, at
+boot, so a pack discovered after the game is built is reported as loaded and never
+applied. The base is resolved against the **module**, not the page: `'./mods/'`
+alone means "beside whatever page loaded me", which is only right when the page sits
+in `example/`. The test harness serves its page from `/__harness/`, so it is the
+proof — a page-relative base is a 404 there and this suite says so.
+
+`example/mods/` ships the working pair the docs describe: `index.json` listing
+`hello-pack.js`, a real pack that declares one enemy and lists it in no pool (a pack
+only spawns what it pools, so the example game's spawns are unchanged). MODS.md now
+documents the module-relative base, with the failure it prevents.
+
+`tests/mods.cjs` 56 → 61 assertions: the example boot's own report (`reason` null,
+the pack in `loaded`, every URL under `/example/mods/`), the pack in the RUNNING
+game's `ENEMY_TYPES`, and that declaring an enemy without pooling it does not change
+what spawns. Replacing the discovery call with an empty report turns four of the new
+assertions red by name, so the section is not vacuous. `tests/panel.cjs`'s pack count
+is now `>= 3` rather than `=== 3`, because the game carries the example's pack too.
+Suite 239 → 244 passed, 0 failed (`node test-node.js`).
+
 ## [1.25.8] — 2026-12-20
 
 > **Numbered 1.25.8.** A patch on `main`'s 1.25.7, cut from `main` and stacked on

@@ -181,6 +181,22 @@ async function main() {
       }));
       out.problems = g.modProblems.slice();
 
+      /* What the example boot's OWN discovery found. `example/game.js` calls
+         discoverMods() before `new GameBase()`, with the base resolved against
+         its own module URL — and this page is served from /__harness/, so a
+         page-relative base would 404 here. */
+      const boot = window.__mods;
+      out.boot = boot ? {
+        reason: boot.reason,
+        packs: boot.packs.slice(),
+        loaded: boot.loaded.slice(),
+        problems: boot.problems.slice(),
+      } : null;
+      out.hello = A.ENEMY_TYPES['hello-shambler']
+        ? { hp: A.ENEMY_TYPES['hello-shambler'].hp, xp: A.ENEMY_TYPES['hello-shambler'].xp }
+        : null;
+      out.helloPooled = g.director.pool.includes('hello-shambler');
+
       // what the game was configured with
       out.pool = (g.cfg.pool || []).slice();
       out.cfgWeights = (g.cfg.worldWeights || []).map((w) => [w[0], w[1]]);
@@ -218,8 +234,31 @@ async function main() {
       return out;
     });
 
-    ok('three packs applied, the two malformed ones refused', r.mods.length === 3,
-      'applied: ' + r.mods.map((m) => m.id).join(', '));
+    /* The three packs the page served with <script> tags, and the two malformed
+       pushes inside BAD_PACK refused. Counted by id, not by total: the example
+       boot discovers `example/mods/index.json` too, so the game's list carries
+       one pack this test did not serve. */
+    const ids = r.mods.map((m) => m.id);
+    ok('the three served packs applied, the two malformed ones refused',
+      ['test-pack', 'bad-pack', 'override-pack'].every((id) => ids.includes(id)) &&
+      ids.length === 4,
+      'applied: ' + ids.join(', '));
+
+    /* The wiring, not the loader: `example/game.js` is the shipped boot and it
+       had never called discoverMods() — the documented file-index path was
+       exercised by this suite and by no page. */
+    ok('the example boot discovered its own mods/index.json',
+      r.boot && r.boot.reason === null,
+      r.boot ? JSON.stringify(r.boot.reason) : 'window.__mods was never set');
+    ok('and loaded the pack that index lists',
+      r.boot && r.boot.loaded.some((u) => /\/example\/mods\/hello-pack\.js$/.test(u)),
+      r.boot && r.boot.loaded.join(', '));
+    ok('with the base resolved against the module, not the page',
+      r.boot && r.boot.packs.every((u) => /\/example\/mods\//.test(u)),
+      r.boot && r.boot.packs.join(', '));
+    ok('so the discovered pack is in the RUNNING game', !!r.hello, JSON.stringify(r.hello));
+    ok('and a pack that declares no pool does not change what spawns',
+      r.helloPooled === false);
 
     const good = r.mods.find((m) => m.id === 'test-pack');
     ok('the pack reports its own version', good && good.version === '2.1.0');

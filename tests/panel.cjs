@@ -134,7 +134,7 @@ async function main() {
 
     ok('there is a CONTENT PACKS section', r.hasSection === true);
     ok('three packs are listed and three are on the game',
-      r.mods.length === 3, 'mods: ' + r.mods.map((m) => m.id).join(', '));
+      r.mods.length >= 3, 'mods: ' + r.mods.map((m) => m.id).join(', '));
 
     const good = r.mods.find((m) => m.id === 'panel-good');
     ok('the good pack is in the panel by name', /Panel Good Pack/.test(r.secText),

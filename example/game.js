@@ -3,6 +3,31 @@
 // It deliberately turns on most of the optional systems so you can see them
 // working. Delete the ones you do not want; each is a single config key.
 import { GameBase } from '../gamebase.js';
+import { discoverMods } from '../mods.js';
+
+/* Packs first, game second.
+ *
+ * `docs/MODS.md` documents `discoverMods()` and the example boot did not call
+ * it, so the file-index path — the one that lets a player add a pack without
+ * editing a page — was exercised by its own test and by no shipped boot.
+ *
+ * The order is the contract: a discovered pack only pushes itself onto
+ * `window.NEON_MODS`, and the engine reads that list exactly once, in
+ * `applyMods()` at the top of the boot. Discover after `new GameBase()` and the
+ * pack is reported as loaded but never applied.
+ *
+ * The base is resolved against THIS module, not the page. `'./mods/'` alone
+ * would mean "beside whatever page loaded me", which is only right when the
+ * page sits in `example/` — and the harness page the tests boot lives at
+ * `/__harness/`, so a page-relative base is a 404 there and a silent empty
+ * report everywhere else. `new URL('./mods/', import.meta.url)` is right from
+ * any page.
+ *
+ * A project with no `mods/` directory is not an error: `discoverMods()` answers
+ * a `reason` and never throws, so this line costs nothing to keep.
+ */
+const mods = await discoverMods(new URL('./mods/', import.meta.url).href);
+window.__mods = mods;   // what was discovered, for the console and the test
 
 const game = new GameBase(document.getElementById('game'), {
   // ---- world ----

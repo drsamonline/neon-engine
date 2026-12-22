@@ -52,6 +52,27 @@ const game = new GameBase(cfg);            // applyMods() reads them at boot
 Call it **before** the game is created: a loaded pack only registers itself on
 `window.NEON_MODS`, and the engine reads that list exactly once, in `applyMods()`.
 
+### The base is relative to the page — pass your module's URL if they differ
+
+`discoverMods()` with no argument resolves `./mods/index.json` against the
+**page's** URL, which is only right when the page sits beside `mods/`. A page in
+`/play/` that imports `/engine/example/game.js` would look for
+`/play/mods/index.json` and find nothing. Resolve the base against the module
+that owns the packs instead, and it is right from any page:
+
+```js
+const found = await discoverMods(new URL('./mods/', import.meta.url).href);
+```
+
+`example/game.js` does exactly this, and `example/mods/` ships a working index
+with one small pack (`hello-pack.js`), so a pack added to that folder appears in
+the example game with no edit to any page. The test harness serves its page from
+`/__harness/`, so it proves the module-relative form: a page-relative base is a
+404 there.
+
+A project with no `mods/` directory is not an error — `reason` says there is no
+index and the boot continues.
+
 `loaded` means the pack **registered itself** — its script ran *and* it pushed a
 pack onto `window.NEON_MODS`. A script that runs and registers nothing (a file
 with a typo, one that throws before it pushes, one that was never a pack) fires
