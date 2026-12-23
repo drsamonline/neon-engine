@@ -197,6 +197,15 @@ async function main() {
         : null;
       out.helloPooled = g.director.pool.includes('hello-shambler');
 
+      /* The order the packs registered themselves in, which is the order they
+         were applied in. `hello-arms` depends on `hello-pack` being in this
+         list before it: its `pool` entry names an enemy the first pack
+         declares. */
+      out.neonOrder = (typeof window.NEON_MODS !== 'undefined' && window.NEON_MODS
+        ? window.NEON_MODS : []).map((m) => (m && m.id) || null);
+      const arms = W.WEAPONS['hello-splitter'];
+      out.arms = arms ? { damage: arms.damage, rpm: arms.rpm, kind: arms.kind } : null;
+
       // what the game was configured with
       out.pool = (g.cfg.pool || []).slice();
       out.cfgWeights = (g.cfg.worldWeights || []).map((w) => [w[0], w[1]]);
@@ -207,7 +216,9 @@ async function main() {
       out.rail = rail ? { damage: rail.damage, mag: rail.mag, rarity: rail.rarity,
         reserveMax: rail.reserveMax, pellets: rail.pellets } : null;
       out.railInOrder = W.WEAPON_ORDER.indexOf('test-rail');
-      out.railIsLast = W.WEAPON_ORDER[W.WEAPON_ORDER.length - 1] === 'test-rail';
+      /* Pack weapons are appended in the order the packs registered, so the
+         example boot's weapon (`hello-splitter`) comes after this page's. */
+      out.railIsLast = W.WEAPON_ORDER[W.WEAPON_ORDER.length - 1] === 'hello-splitter';
 
       const st = A.ENEMY_TYPES['test-stalker'];
       out.stalker = st ? { hp: st.hp, behavior: st.behavior, xp: st.xp, coins: st.coins } : null;
@@ -237,11 +248,11 @@ async function main() {
     /* The three packs the page served with <script> tags, and the two malformed
        pushes inside BAD_PACK refused. Counted by id, not by total: the example
        boot discovers `example/mods/index.json` too, so the game's list carries
-       one pack this test did not serve. */
+       the two packs this test did not serve. */
     const ids = r.mods.map((m) => m.id);
     ok('the three served packs applied, the two malformed ones refused',
       ['test-pack', 'bad-pack', 'override-pack'].every((id) => ids.includes(id)) &&
-      ids.length === 4,
+      ids.length === 5,
       'applied: ' + ids.join(', '));
 
     /* The wiring, not the loader: `example/game.js` is the shipped boot and it
@@ -250,15 +261,38 @@ async function main() {
     ok('the example boot discovered its own mods/index.json',
       r.boot && r.boot.reason === null,
       r.boot ? JSON.stringify(r.boot.reason) : 'window.__mods was never set');
-    ok('and loaded the pack that index lists',
-      r.boot && r.boot.loaded.some((u) => /\/example\/mods\/hello-pack\.js$/.test(u)),
+    ok('and loaded the packs that index lists',
+      r.boot && r.boot.loaded.some((u) => /\/example\/mods\/hello-pack\.js$/.test(u)) &&
+      r.boot.loaded.some((u) => /\/example\/mods\/hello-arms\.js$/.test(u)),
       r.boot && r.boot.loaded.join(', '));
     ok('with the base resolved against the module, not the page',
       r.boot && r.boot.packs.every((u) => /\/example\/mods\//.test(u)),
       r.boot && r.boot.packs.join(', '));
     ok('so the discovered pack is in the RUNNING game', !!r.hello, JSON.stringify(r.hello));
-    ok('and a pack that declares no pool does not change what spawns',
-      r.helloPooled === false);
+
+    /* THE ORDERING CONTRACT, proved by a page rather than by the loader's own
+       unit test: `hello-arms.js` is listed second and puts `hello-shambler` —
+       an enemy `hello-pack.js` declares — in the spawn pool. It can only do
+       that if the first pack registered first. Swap the two entries in
+       `example/mods/index.json` and this block goes red. */
+    ok('the index\'s order is the order the packs registered in',
+      r.neonOrder.indexOf('hello-pack') > -1 &&
+      r.neonOrder.indexOf('hello-pack') < r.neonOrder.indexOf('hello-arms'),
+      JSON.stringify(r.neonOrder));
+    ok('a later pack may put an earlier pack\'s enemy in the pool',
+      r.helloPooled === true && r.pool.includes('hello-shambler'),
+      'pooled: ' + r.helloPooled + ' / pool ' + JSON.stringify(r.pool));
+    ok('and the dependency was accepted, not reported as a problem',
+      !r.problems.some((p) => /hello-shambler/.test(p)),
+      JSON.stringify(r.problems.filter((p) => /hello-shambler/.test(p))));
+    ok('the second pack\'s weapon is in the RUNNING game',
+      !!r.arms && r.arms.damage === 34 && r.arms.rpm === 520,
+      JSON.stringify(r.arms));
+    ok('both example packs applied, neither skipped an entry',
+      ids.includes('hello-pack') && ids.includes('hello-arms') &&
+      r.mods.filter((m) => m.id === 'hello-pack' || m.id === 'hello-arms')
+        .every((m) => m.skipped === 0),
+      JSON.stringify(r.mods.filter((m) => /^hello-/.test(m.id))));
 
     const good = r.mods.find((m) => m.id === 'test-pack');
     ok('the pack reports its own version', good && good.version === '2.1.0');
@@ -273,8 +307,8 @@ async function main() {
       r.rail && r.rail.mag === 12 && r.rail.reserveMax === 120 &&
       r.rail.rarity === 'rare' && r.rail.pellets === 1,
       r.rail && JSON.stringify(r.rail));
-    ok('it is in WEAPON_ORDER, last', r.railInOrder > -1 && r.railIsLast,
-      'index ' + r.railInOrder);
+    ok('it is in WEAPON_ORDER, before the pack that registered after it',
+      r.railInOrder > -1 && r.railIsLast, 'index ' + r.railInOrder);
 
     ok('the pack enemy is in ENEMY_TYPES', !!r.stalker);
     ok('its hp survives', r.stalker && r.stalker.hp === 110);

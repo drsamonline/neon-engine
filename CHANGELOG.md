@@ -3,6 +3,51 @@
 All notable changes to the Neon Engine and its games.
 Format: [Keep a Changelog](https://keepachangelog.com/). Versioning: [SemVer](https://semver.org/).
 
+## [1.26.0] — 2026-12-23
+
+> **Numbered 1.26.0.** A minor on `main`'s 1.25.9: `example/mods/` gains a second
+> pack and a dependency between the two, so the ordering contract `discoverMods()`
+> keeps is proved by a page and not only by the loader's own test. No engine module
+> changed — `mods.js` already loaded packs in order with `async = false`; what was
+> missing was a page that would notice if it stopped.
+
+### Added — an example where the order of the index matters
+
+`example/mods/index.json` now lists two packs, and the second one depends on the
+first:
+
+| # | pack | what it declares |
+|---|---|---|
+| 1 | `hello-pack.js` | an enemy, `hello-shambler`, in no pool |
+| 2 | `hello-arms.js` | a weapon, `hello-splitter`, and `pool: ['hello-shambler']` |
+
+A pool entry is checked against the enemies that exist **when the pack is applied**
+(`registerMod()`), so `hello-arms.js` only works if `hello-pack.js` registered before
+it. Reverse the two entries in `example/mods/index.json` and the second pack is
+refused by name:
+
+    hello-arms: pool entry "hello-shambler" is not an enemy the engine has
+
+The shambler then never spawns. That is the contract `async = false` on each
+`<script>` exists for — entries load one at a time, in index order — and until this
+release no shipped page would have failed if the loading had become concurrent.
+
+### Tested
+
+`tests/mods.cjs` 61 → 65 assertions: the order the packs registered in
+(`window.NEON_MODS`), the later pack's pool entry accepted and not reported as a
+problem, its weapon in `WEAPONS` of the RUNNING game, and neither example pack
+skipping an entry. Reversing the index makes four of them red by name — verified by
+actually reversing it and reading the output, then restoring it. `tests/mods.cjs`'s
+weapon-order assertion now names `hello-splitter` as the last pack weapon, because
+pack weapons are appended in registration order. Suite 244 → 248 passed, 0 failed.
+
+### Docs
+
+`docs/MODS.md` gains "The index is ordered, and a pack may depend on the one above
+it", with the failure a swap produces. `example/mods/hello-pack.js` no longer says
+its enemy is in no pool — the pack above it in the index pools it.
+
 ## [1.25.9] — 2026-12-22
 
 > **Numbered 1.25.9.** A patch on `main`'s 1.25.8, cut from `main` and stacked on

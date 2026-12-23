@@ -1,5 +1,6 @@
 {
   "mods": [
-    "hello-pack.js"
+    "hello-pack.js",
+    { "src": "hello-arms.js", "name": "Hello Arms" }
   ]
 }

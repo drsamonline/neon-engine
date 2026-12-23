@@ -3,9 +3,10 @@
 // boot without anyone editing an HTML file. See docs/MODS.md.
 //
 // An enemy is declared but NOT added to the spawn pool: a pack only spawns what
-// it lists in `pool`, so this one is in the registry and visible to the engine
-// without changing what the example game throws at you. Add `pool:
-// ['hello-shambler']` to see it in the world.
+// it lists in `pool`. The pack listed after this one in index.json
+// (`hello-arms.js`) does list it, so the shambler is in the example world —
+// which only works because this file runs first. That dependency is the reason
+// the index is an ordered list: see docs/MODS.md.
 window.NEON_MODS = window.NEON_MODS || [];
 window.NEON_MODS.push({
   id: 'hello-pack',

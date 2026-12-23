@@ -65,10 +65,28 @@ const found = await discoverMods(new URL('./mods/', import.meta.url).href);
 ```
 
 `example/game.js` does exactly this, and `example/mods/` ships a working index
-with one small pack (`hello-pack.js`), so a pack added to that folder appears in
-the example game with no edit to any page. The test harness serves its page from
-`/__harness/`, so it proves the module-relative form: a page-relative base is a
-404 there.
+with two packs — `hello-pack.js` (declares an enemy) and `hello-arms.js`
+(declares a weapon and puts that enemy in the spawn pool) — so a pack added to
+that folder appears in the example game with no edit to any page. The test
+harness serves its page from `/__harness/`, so it proves the module-relative
+form: a page-relative base is a 404 there.
+
+### The index is ordered, and a pack may depend on the one above it
+
+Packs are loaded one at a time, in index order (`async = false` on each
+`<script>`, awaited before the next), and they are applied in the order they
+registered. So an entry may build on an earlier one: `hello-arms.js` lists
+`pool: ['hello-shambler']`, an enemy `hello-pack.js` declares, and the pool entry
+is accepted because the earlier pack registered first.
+
+Swap the two entries in `example/mods/index.json` and the second pack is refused
+with
+
+    hello-arms: pool entry "hello-shambler" is not an enemy the engine has
+
+— the pool is validated against the enemies that exist when the pack is applied,
+so the order is a contract, not a preference. `node tests/mods.cjs` asserts the
+forward order and goes red on the swap.
 
 A project with no `mods/` directory is not an error — `reason` says there is no
 index and the boot continues.
