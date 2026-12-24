@@ -29,6 +29,24 @@ import { discoverMods } from '../mods.js';
 const mods = await discoverMods(new URL('./mods/', import.meta.url).href);
 window.__mods = mods;   // what was discovered, for the console and the test
 
+/* Say it at boot.
+ *
+ * `discoverMods()` returns its verdict and this file used to drop it on the
+ * floor: a player whose index lists a pack that 404s, throws or registers
+ * nothing had to already know to press P for the Progress panel to read the
+ * sentence. The panel still carries every problem (the loader adds them to the
+ * same list `applyMods()` reports, so the two cannot disagree); the console is
+ * the other half, where a person with devtools open is already looking.
+ *
+ * `reason` is separate because "there is no mods/index.json" is not a problem:
+ * a project that ships no packs gets one quiet line, not a warning.
+ */
+if (mods.reason) console.info(`[mods] ${mods.reason}`);
+if (mods.problems.length) {
+  console.warn(`[mods] ${mods.problems.length} pack problem(s) from mods/index.json:` +
+    mods.problems.map((p) => `\n  ${p}`).join(''));
+}
+
 const game = new GameBase(document.getElementById('game'), {
   // ---- world ----
   seed: 777,

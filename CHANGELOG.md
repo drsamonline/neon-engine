@@ -3,6 +3,44 @@
 All notable changes to the Neon Engine and its games.
 Format: [Keep a Changelog](https://keepachangelog.com/). Versioning: [SemVer](https://semver.org/).
 
+## [1.26.1] — 2026-12-25
+
+> **Numbered 1.26.1.** A patch on 1.26.0: the example boot now says what
+> `discoverMods()` found. No engine module changed.
+
+### Fixed — a broken pack was reported to a panel nobody had opened
+
+`example/game.js` called `discoverMods()` and kept the answer in `window.__mods`
+only. A player whose `mods/index.json` named a pack that 404s, throws or
+registers nothing got the Progress panel row (the loader pushes every problem
+into the same list `applyMods()` reports, so the panel and the report cannot
+disagree) but nothing at boot, and no console line at all. Measured before the
+change: a boot against an index listing one 404 pack left the console with only
+the browser's own `Failed to load resource`.
+
+The boot now prints the verdict:
+
+- `console.warn` with the count and one line per problem — `[mods] 1 pack
+  problem(s) from mods/index.json:` then `pack "Gone Pack" did not load`;
+- `console.info` with `found.reason` when there is one, so a project with no
+  `mods/` directory gets one quiet line and no warning.
+
+The game still starts with a broken entry, and the entry is still named.
+
+### Tested
+
+`tests/mods.cjs` 65 → 72 assertions. Two more boots of the harness page, each
+against a virtual `example/mods/index.json` on its own server:
+
+| index | asserted |
+|---|---|
+| `hello-pack.js` + `{ "src": "gone.js", "name": "Gone Pack" }` | the game starts; the good pack still loaded; the boot names `Gone Pack`; the console carries `1 pack problem(s)` and the name; the Progress panel carries the same sentence; no page error |
+| `{ this is not json` | one `console.info` with the reason and one `console.warn` with the problem |
+
+Mutations measured: `if (false)` around the `console.warn` → 2 red; around the
+`console.info` → 1 red. Suite 248 → 255 passed, 0 failed. `node tools/check-docs.mjs`
+88/88, `check-links` clean, `check-meta` clean.
+
 ## [1.26.0] — 2026-12-23
 
 > **Numbered 1.26.0.** A minor on `main`'s 1.25.9: `example/mods/` gains a second

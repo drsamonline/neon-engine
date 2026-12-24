@@ -170,3 +170,8 @@ Loaded packs and any problems appear in the **Progress** panel (press `P`): one 
 per pack with its weapon and enemy counts, then **one row per problem**, in the words
 `mods.js` reported it in — no console needed, which is the point on a phone. Every
 string there comes from the pack, so it is shown as text and never as markup.
+
+`example/game.js` also prints the same verdict at boot, before the game exists: a
+`console.warn` naming the count and each problem, and a `console.info` carrying
+`found.reason` when there is one (a project with no `mods/` directory is a quiet
+line, not a warning). A broken entry never stops the boot.

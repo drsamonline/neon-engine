@@ -468,6 +468,88 @@ async function main() {
       d.panelProblems.some((p) => p.includes('is a javascript: URL')),
       d.panelProblems.slice(-3).join(' | '));
 
+    /* --- the boot reports what discovery found -------------------------
+       A player's index that lists one pack which 404s is the ordinary case:
+       they edited a file, got one path wrong, and booted. The game must still
+       start — and the player must be TOLD, without having to know that P opens
+       a panel. The boot now prints the verdict in the console, and the panel
+       keeps the row it already had; this boots a real page against a broken
+       index and reads both.
+
+       A second server, so the virtual `example/mods/index.json` is this page's
+       own index and the rest of the suite keeps the real one. */
+    const BROKEN_INDEX = JSON.stringify({ mods: [
+      'hello-pack.js',
+      { src: 'gone.js', name: 'Gone Pack' },
+    ] });
+    const broken = await serve(0, {
+      files: { '/example/mods/index.json': BROKEN_INDEX },
+    });
+    try {
+      const bpage = await browser.newPage();
+      const said = [];
+      bpage.on('console', (m) => said.push({ type: m.type(), text: m.text() }));
+      await bpage.setViewport({ width: 800, height: 600 });
+      const { errors: bootErrors } = await open(bpage, broken.address().port,
+        'window.__game && window.__game.director');
+      const b = await bpage.evaluate(() => {
+        const g = window.__game;
+        g.openMeta();
+        const el = document.getElementById('metamodal');
+        return {
+          boot: window.__mods,
+          problems: g.modProblems.slice(),
+          panel: el ? el.textContent : '',
+          started: !!(g.director && g.player),
+          hello: !!(window.NEON_MODS || []).some((m) => m && m.id === 'hello-pack'),
+        };
+      });
+      const warn = said.find((m) => m.type === 'warn' && /\[mods\]/.test(m.text));
+      ok('one broken entry does not stop the boot',
+        b.started === true, 'started ' + b.started);
+      ok('the good pack beside it still loaded',
+        b.hello === true && b.boot.loaded.some((u) => /hello-pack\.js$/.test(u)),
+        JSON.stringify(b.boot.loaded));
+      ok('the boot names the entry that failed',
+        b.boot.problems.some((p) => p.includes('pack "Gone Pack" did not load')),
+        JSON.stringify(b.boot.problems));
+      ok('and says so in the console, with the count',
+        !!warn && warn.text.includes('1 pack problem(s)') && warn.text.includes('Gone Pack'),
+        JSON.stringify(said.filter((m) => /\[mods\]/.test(m.text))));
+      ok('the Progress panel carries the same sentence',
+        /Gone Pack/.test(b.panel) && b.problems.some((p) => p.includes('Gone Pack')),
+        b.problems.join(' | '));
+      ok('and the page reported no error of its own',
+        realErrors(bootErrors).length === 0, bootErrors.join(' | '));
+      await bpage.close();
+    } finally {
+      broken.close();
+    }
+
+    /* An index that is not JSON is the other half of the same report: the
+       loader sets a `reason` AND records a problem, so the boot must say both
+       — the quiet line for a page with no packs at all, the warning for this. */
+    const garbled = await serve(0, {
+      files: { '/example/mods/index.json': '{ this is not json' },
+    });
+    try {
+      const gpage = await browser.newPage();
+      const gsaid = [];
+      gpage.on('console', (m) => gsaid.push({ type: m.type(), text: m.text() }));
+      await gpage.setViewport({ width: 800, height: 600 });
+      await open(gpage, garbled.address().port,
+        'window.__game && window.__game.director');
+      const gi = gsaid.find((m) => m.type === 'info' && /\[mods\]/.test(m.text));
+      const gw = gsaid.find((m) => m.type === 'warn' && /\[mods\]/.test(m.text));
+      ok('an unreadable index is said once as a reason and once as a warning',
+        !!gi && gi.text.includes('mods/index.json could not be read') &&
+        !!gw && gw.text.includes('1 pack problem(s)'),
+        JSON.stringify(gsaid.filter((m) => /\[mods\]/.test(m.text))));
+      await gpage.close();
+    } finally {
+      garbled.close();
+    }
+
   } finally {
     if (browser) await browser.close();
     server.close();
