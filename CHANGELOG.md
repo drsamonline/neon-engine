@@ -3,6 +3,43 @@
 All notable changes to the Neon Engine and its games.
 Format: [Keep a Changelog](https://keepachangelog.com/). Versioning: [SemVer](https://semver.org/).
 
+## [1.26.2] — 2026-12-25
+
+> **Numbered 1.26.2.** A patch on 1.26.1: the roadmap's last Planned line — the
+> authored beat table and the set-piece that uses it. `campaign.js` only.
+
+### Added — a beat table, and the first set-piece that uses it
+
+The roadmap's Planned line was that the engine could rewrite a live objective
+(`revisePhase`, 1.25.1) and nothing shipped ever asked it to: every mission's
+phases were a number and nothing interrupted one. `BEATS` is that content.
+
+- `BEATS` (exported) is keyed by mission id; each beat is `{ phase, at, text, revise? }`
+  — the phase it belongs to, the progress that fires it, the line it says, and the
+  revision it files through `revisePhase`.
+- `Campaign` fires a beat the first time the live phase's progress reaches `at`,
+  **once per run** (`start()` clears the fired set, so a restart replays it). It is
+  checked in `update()` **before** the completion loop, so a beat that raises the
+  goal stops the phase closing on the goal it just replaced, and nothing fires in
+  the hand-off gap, when no phase has been handed out yet.
+- A beat calls `hooks.onBeat({ mission, missionIndex, phase, index, text, revise })`
+  and, when it has a line, `hud.notify(text)`. `hooks.beats` overrides the table the
+  way `hooks.missions` overrides the chain.
+- **Shipped content:** THE BREACH (m17) phase 1 — at 10 of 15 kills, "They are
+  pulling back to the core." and the phase becomes *20 down*; LAST LIGHT (m18) last
+  phase — at 30 s of the 60 s wait, "The dust is settling — hold on." and the wait
+  is cut to 45 s.
+
+### Tested
+
+`tests/campaign.cjs` 98 → **120** assertions. The walkthrough and the set-piece
+sections now drive the **live** phase (`currentPhase`) rather than the authored one,
+because a beat can rewrite the goal mid-phase. Nine mutations each red on their own
+case: no `_fireBeats()` call (11 red) · no once-per-run guard (2) · no `start()`
+clear (1) · no gap guard (1) · no `revisePhase` call (6) · no phase filter (2) · no
+`hud.notify` (1) · an empty table (1) · beats fired after the completion loop (1).
+Suite 255 → **277 passed, 0 failed**.
+
 ## [1.26.1] — 2026-12-25
 
 > **Numbered 1.26.1.** A patch on 1.26.0: the example boot now says what

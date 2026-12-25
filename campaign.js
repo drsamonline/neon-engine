@@ -49,6 +49,28 @@ export const MISSIONS = [
   },
 ];
 
+// ---- authored beats -------------------------------------------------------
+// A beat is a scripted moment INSIDE a mission: a line the mission says and, when
+// it carries `revise`, a live rewrite of the phase the player is being measured
+// against (`revisePhase`). The engine could already rewrite a live objective
+// (1.25.1); until this table nothing shipped ever asked it to. A beat names the
+// phase it belongs to (0-based) and fires the first time that phase's progress
+// reaches `at` — once per run, so a restart replays it. `revise` may only change
+// the brief, the goal or the metric, exactly as `revisePhase` accepts.
+/**
+ * The authored beat table, keyed by mission id: `{ phase, at, text, revise? }`.
+ */
+export const BEATS = {
+  m17: [
+    { phase: 0, at: 10, text: 'They are pulling back to the core.',
+      revise: { brief: 'They are digging in around the core — 20 down.', goal: 20 } },
+  ],
+  m18: [
+    { phase: 2, at: 30, text: 'The dust is settling — hold on.',
+      revise: { goal: 45 } },
+  ],
+};
+
 // A mission's ordered phases. A plain mission is one implicit phase, so every
 // caller reads the same shape and there is no second code path to forget.
 /**
@@ -99,6 +121,13 @@ export class Campaign {
     // beat that fires in one run cannot rewrite the objective the next run starts
     // from. `start()` clears it, which is what makes a restart clean.
     this._revised = new Map();
+    // Authored beats (1.26.2). `hooks.beats` overrides the table for a test the way
+    // `hooks.missions` overrides the chain; `hooks.onBeat` hears every beat that fires.
+    this.beats = hooks.beats && typeof hooks.beats === 'object' ? hooks.beats : BEATS;
+    this.onBeat = hooks.onBeat || null;
+    // Beats already fired this run, keyed `index:phase:beat`. `start()` clears it,
+    // so a restart replays the beat instead of inheriting a spent one.
+    this._fired = new Set();
   }
 
   get current() { return this.missions[this.index] || null; }
@@ -120,6 +149,7 @@ export class Campaign {
   start(index = 0) {
     this._clearPending();
     this._revised.clear();
+    this._fired.clear();
     this.index = Math.max(0, Math.min(this.missions.length - 1, index));
     this.active = true; this.done = false;
     this._enter();
@@ -163,6 +193,12 @@ export class Campaign {
     const phases = phasesOf(m);
     let p = this.currentPhase;
     if (p.metric === 'seconds') this.progress += dt;
+
+    // A beat fires the moment the phase's progress reaches it — before the
+    // completion loop, so a beat that raises the goal stops the phase closing on
+    // the goal it just replaced. `p` is re-read: a revision may have changed it.
+    this._fireBeats();
+    p = this.currentPhase;
 
     if (this.hud) this.hud.setObjective(this._label(m), `${p.brief}   (${this._progressText(p)})`);
 
@@ -210,6 +246,30 @@ export class Campaign {
     return p.metric === 'seconds'
       ? `${Math.floor(this.progress)}s / ${p.goal}s`
       : `${Math.min(Math.floor(this.progress), p.goal)} / ${p.goal}`;
+  }
+
+  /* Fire every authored beat the live phase has reached, once. Called from
+     update() BEFORE the completion loop: a beat that raises the goal must be able
+     to stop the phase closing on the goal it just replaced. Nothing fires in the
+     hand-off gap, when no phase has been handed out yet. */
+  _fireBeats() {
+    if (!this.active || this.done || this._pending !== null) return;
+    const m = this.current; if (!m) return;
+    const list = this.beats && Array.isArray(this.beats[m.id]) ? this.beats[m.id] : [];
+    for (let i = 0; i < list.length; i++) {
+      const b = list[i];
+      if (!b || b.phase !== this.phase) continue;
+      const key = `${this.index}:${this.phase}:${i}`;
+      if (this._fired.has(key)) continue;
+      if (!(this.progress >= b.at)) continue;
+      this._fired.add(key);
+      if (b.revise) this.revisePhase(b.revise);
+      if (b.text && this.hud && this.hud.notify) this.hud.notify(b.text);
+      if (this.onBeat) {
+        this.onBeat({ mission: m, missionIndex: this.index, phase: this.phase, index: i,
+          text: b.text || '', revise: b.revise || null });
+      }
+    }
   }
 
   /**

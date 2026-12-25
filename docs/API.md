@@ -195,7 +195,7 @@ they are stopped by a wall you can see and circle it instead.
 Installs: `bed` (double regen) · `stash` · `turret` · `forge` (scrap over time).
 
 ### `campaign.js`
-`MISSIONS` (18) · `phasesOf(mission)` · `new Campaign(hooks)`
+`MISSIONS` (18) · `BEATS` · `phasesOf(mission)` · `new Campaign(hooks)`
 
 `start(index)` · `bump(metric, n)` · `update(dt)` · `revisePhase(patch)` ·
 `current` · `currentPhase` · `index` · `phase` · `done`
@@ -216,6 +216,15 @@ change of **goal** alone keeps it. It returns `false` and changes nothing when t
 is no live phase (not started, finished, or inside the hand-off gap) or when a field
 is invalid. Completion still happens in `update()`, so a revision that is already met
 pays out through the one path that pays out.
+
+`BEATS` is the authored beat table, keyed by mission id: `{ phase, at, text, revise? }`.
+A beat fires the first time the live phase's progress reaches `at` — once per run, so a
+restart replays it — checked in `update()` **before** the completion loop, so a beat that
+raises the goal stops the phase closing on the old one. It calls
+`hooks.onBeat({ mission, missionIndex, phase, index, text, revise })`, says its `text`
+through `hud.notify` when there is one, and files `revise` through `revisePhase`.
+`hooks.beats` overrides the table the way `hooks.missions` overrides the chain. Shipped:
+m17 raises its first phase to 20 kills at 10; m18 cuts its last wait from 60 s to 45 s at 30 s.
 
 Metrics: `kills` · `stashes` · `headshots` · `upgrades` · `bosses` · `seconds` ·
 `hordeKills` · `cores` · `crafts` · `extractions` · `defences` · `arrests`

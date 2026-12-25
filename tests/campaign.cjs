@@ -109,13 +109,20 @@ async function main() {
     // A set-piece is cleared one phase at a time; a plain mission is one phase.
     const phases = phasesOf(m);
     for (let pi = 0; pi < phases.length; pi++) {
-      const p = phases[pi];
       ok(`mission ${i + 1} "${m.title}" is on phase ${pi + 1}/${phases.length}`,
         campaign.phase === pi, `phase is ${campaign.phase}`);
       // The engine checks the goal in update(), not in bump(), so a frame is what
-      // turns a reached goal into a completed mission — exactly as in play.
-      if (timeMetrics.has(p.metric)) campaign.update(p.goal);
-      else { campaign.bump(p.metric, p.goal); campaign.update(0); }
+      // turns a reached goal into a completed mission — exactly as in play. A beat
+      // (BEATS) may rewrite the live goal partway through the phase, so the walk
+      // reads the phase the campaign is measuring and keeps feeding it until it
+      // closes; the bound makes a phase that never closes fail here, not loop.
+      for (let guard = 0; guard < 5 && campaign.phase === pi && campaign.current
+        && campaign.current.id === m.id; guard++) {
+        const live = campaign.currentPhase;
+        const need = Math.max(0, live.goal - campaign.progress);
+        if (timeMetrics.has(live.metric)) campaign.update(need);
+        else { campaign.bump(live.metric, need); campaign.update(0); }
+      }
     }
     expectedRewards.push(m.reward);
     // The mission cleared and the hand-off is scheduled; let it run.
@@ -193,7 +200,13 @@ async function main() {
 
   // Clearing phase 1 must not complete the mission, and must not pay its reward.
   const p1 = spPhases[0];
-  if (timeMetrics.has(p1.metric)) c4.update(p1.goal); else { c4.bump(p1.metric, p1.goal); c4.update(0); }
+  // The first phase may carry a beat that rewrites its goal (m17's does), so drive
+  // the LIVE phase until it closes rather than the authored one.
+  for (let guard = 0; guard < 5 && c4.phase === 0 && c4.current && c4.current.id === sp.id; guard++) {
+    const live = c4.currentPhase;
+    const need = Math.max(0, live.goal - c4.progress);
+    if (timeMetrics.has(live.metric)) c4.update(need); else { c4.bump(live.metric, need); c4.update(0); }
+  }
   ok('clearing the first phase does not complete a set-piece',
     c4.current && c4.current.id === sp.id && c4.index === spIndex,
     `the campaign moved to index ${c4.index}`);
@@ -206,8 +219,11 @@ async function main() {
 
   // Walk the rest of the set-piece to the end; the reward is paid exactly once.
   for (let pi = 1; pi < spPhases.length; pi++) {
-    const p = spPhases[pi];
-    if (timeMetrics.has(p.metric)) c4.update(p.goal); else { c4.bump(p.metric, p.goal); c4.update(0); }
+    for (let guard = 0; guard < 5 && c4.phase === pi && c4.current && c4.current.id === sp.id; guard++) {
+      const live = c4.currentPhase;
+      const need = Math.max(0, live.goal - c4.progress);
+      if (timeMetrics.has(live.metric)) c4.update(need); else { c4.bump(live.metric, need); c4.update(0); }
+    }
     await flush();
   }
   ok('the set-piece pays its reward exactly once when its last phase clears',
@@ -355,6 +371,159 @@ async function main() {
   finished.start(); finished.bump('kills', 1); finished.update(0); await flush();
   ok('a finished campaign refuses a revision', finished.done && finished.revisePhase({ goal: 5 }) === false,
     `done ${finished.done}`);
+
+  // ---- 7. authored beats: the content the roadmap asked for (1.26.2) -------
+  // The engine could already rewrite a live objective (revisePhase, 1.25.1) and
+  // nothing shipped ever asked it to. BEATS is that content: a beat names its
+  // mission, the phase it belongs to, the progress that fires it, the line it
+  // says and the revision it files.
+  const { BEATS } = mod;
+  ok('campaign.js exports an authored beat table',
+    !!BEATS && typeof BEATS === 'object' && Object.keys(BEATS).length > 0,
+    'BEATS is missing or empty — the roadmap\'s Planned line is still open');
+
+  const beatRows = Object.keys(BEATS).flatMap((id) => (BEATS[id] || []).map((b) => ({ id, b })));
+  ok('every beat names a mission in the shipped chain',
+    Object.keys(BEATS).every((id) => MISSIONS.some((m) => m.id === id)),
+    `unknown mission id in BEATS: ${Object.keys(BEATS).filter((id) => !MISSIONS.some((m) => m.id === id)).join(', ')}`);
+  ok('every beat names a phase that exists and fires inside that phase\'s goal',
+    beatRows.every(({ id, b }) => {
+      const m = MISSIONS.find((x) => x.id === id);
+      const ph = phasesOf(m)[b.phase];
+      return !!ph && Number.isFinite(b.at) && b.at > 0 && b.at < ph.goal
+        && typeof b.text === 'string' && b.text.trim().length > 0;
+    }),
+    'a beat with no live phase, an unreachable `at`, or no line to say can never fire');
+  ok('every beat revision is one revisePhase accepts, on a wired metric',
+    beatRows.every(({ b }) => !b.revise || (
+      Object.keys(b.revise).length > 0
+      && (b.revise.metric === undefined || MISSION_METRICS.includes(b.revise.metric))
+      && (b.revise.goal === undefined || (Number.isFinite(b.revise.goal) && b.revise.goal > 0))
+      && (b.revise.brief === undefined || (typeof b.revise.brief === 'string' && b.revise.brief.trim())))),
+    'a beat revision that revisePhase would refuse, or a metric nothing feeds, is content that does nothing');
+  ok('a shipped set-piece carries a beat',
+    setPieces.some((m) => Array.isArray(BEATS[m.id]) && BEATS[m.id].length > 0),
+    'the table names no set-piece mission — the content is not wired to the shipped chain');
+
+  // Firing: once, at the moment progress reaches it, with the revision applied.
+  const fired = [];
+  const notes = [];
+  const beatHud = { banner: () => {}, setObjective: () => {}, notify: (t) => notes.push(t) };
+  const beatCampaign = new Campaign({
+    stepDelay: 0, hud: beatHud, onBeat: (e) => fired.push(e),
+    beats: { bm: [{ phase: 0, at: 4, text: 'they are falling back', revise: { brief: 'hold the yard', goal: 8 } }] },
+    missions: [{ id: 'bm', title: 'BM', brief: 'bm', reward: 5, metric: 'kills', goal: 6 }],
+  });
+  beatCampaign.start();
+  beatCampaign.bump('kills', 3); beatCampaign.update(0);
+  ok('a beat does not fire before its progress is reached',
+    fired.length === 0 && beatCampaign.currentPhase.goal === 6,
+    `fired ${fired.length}, goal ${beatCampaign.currentPhase.goal}`);
+
+  beatCampaign.bump('kills', 1); beatCampaign.update(0);
+  ok('the beat fires the moment the phase reaches it',
+    fired.length === 1 && fired[0].text === 'they are falling back'
+      && fired[0].mission.id === 'bm' && fired[0].phase === 0,
+    `fired ${fired.length}: ${JSON.stringify(fired.map((f) => f.text))}`);
+  ok('the beat says its line through the HUD',
+    notes.length === 1 && notes[0] === 'they are falling back',
+    `hud notifications: ${JSON.stringify(notes)}`);
+  ok('the beat files its revision on the live phase',
+    beatCampaign.currentPhase.brief === 'hold the yard' && beatCampaign.currentPhase.goal === 8,
+    `brief "${beatCampaign.currentPhase.brief}", goal ${beatCampaign.currentPhase.goal}`);
+
+  beatCampaign.bump('kills', 2); beatCampaign.update(0);
+  ok('a beat that raises the goal stops the phase closing on the old goal',
+    beatCampaign.phase === 0 && beatCampaign.progress === 6 && !beatCampaign.done,
+    `phase ${beatCampaign.phase}, progress ${beatCampaign.progress}, done ${beatCampaign.done}`);
+  ok('a beat fires exactly once, however far past it the phase goes', fired.length === 1,
+    `fired ${fired.length} times`);
+
+  beatCampaign.bump('kills', 2); beatCampaign.update(0);
+  ok('the revised goal is what completes the phase', beatCampaign.done === true,
+    `done ${beatCampaign.done} at ${beatCampaign.progress} kills`);
+
+  beatCampaign.start();
+  beatCampaign.bump('kills', 4); beatCampaign.update(0);
+  ok('a restart replays the beat and starts from the authored goal',
+    fired.length === 2 && beatCampaign.currentPhase.goal === 8,
+    `fired ${fired.length}, goal ${beatCampaign.currentPhase.goal}`);
+
+  // One bump can cross both `at` and the OLD goal in a single call. The beat must
+  // still fire and its raised goal must hold the phase open — which is only true
+  // because beats are checked BEFORE the completion loop.
+  const jump = new Campaign({
+    stepDelay: 0,
+    beats: { jm: [{ phase: 0, at: 4, text: 'hold', revise: { goal: 20 } }] },
+    missions: [{ id: 'jm', title: 'JM', brief: 'jm', reward: 1, metric: 'kills', goal: 6 }],
+  });
+  jump.start();
+  jump.bump('kills', 7); jump.update(0);
+  const jp = jump.currentPhase;
+  ok('a beat fires when one bump jumps past the old goal, and its goal holds the phase open',
+    jump.phase === 0 && !jump.done && !!jp && jp.goal === 20 && jump.progress === 7,
+    `phase ${jump.phase}, done ${jump.done}, goal ${jp && jp.goal}, progress ${jump.progress}`);
+
+  // A beat belongs to ONE phase: a beat for phase 1 is silent during phase 0.
+  const lateFired = [];
+  const twoPhase = new Campaign({
+    stepDelay: 0, onBeat: (e) => lateFired.push(e),
+    beats: { tp: [{ phase: 1, at: 1, text: 'phase two beat' }] },
+    missions: [{ id: 'tp', title: 'TP', brief: 'tp', reward: 1, phases: [
+      { brief: 'a', metric: 'kills', goal: 2 }, { brief: 'b', metric: 'cores', goal: 2 }] }],
+  });
+  twoPhase.start(); twoPhase.bump('kills', 2); twoPhase.update(0);
+  ok('a beat for a later phase does not fire during the phase before it',
+    lateFired.length === 0 && twoPhase.phase === 1,
+    `fired ${lateFired.length} in phase ${twoPhase.phase}`);
+  twoPhase.bump('cores', 1); twoPhase.update(0);
+  ok('the beat fires when its own phase reaches it',
+    lateFired.length === 1 && lateFired[0].phase === 1,
+    `fired ${lateFired.length}`);
+
+  // No beat fires inside the hand-off gap, when no phase has been handed out yet.
+  const gapFired = [];
+  const gapBeat = new Campaign({
+    stepDelay: 40, onBeat: (e) => gapFired.push(e),
+    beats: { g2: [{ phase: 0, at: 1, text: 'too early' }] },
+    missions: [
+      { id: 'g1', title: 'G1', brief: 'g1', reward: 1, metric: 'kills', goal: 1 },
+      { id: 'g2', title: 'G2', brief: 'g2', reward: 1, metric: 'kills', goal: 5 },
+    ],
+  });
+  gapBeat.start(); gapBeat.bump('kills', 1); gapBeat.update(0);
+  gapBeat.update(0);
+  ok('a beat does not fire inside the hand-off gap',
+    gapFired.length === 0 && gapBeat.index === 1,
+    `fired ${gapFired.length}, index ${gapBeat.index}`);
+  await flush(60);
+  gapBeat.bump('kills', 1); gapBeat.update(0);
+  ok('the beat fires once its mission has actually started', gapFired.length === 1,
+    `fired ${gapFired.length}`);
+
+  // The shipped content, walked on the real chain: THE BREACH's first phase beat
+  // raises its goal from 15 to 20 at 10 kills, and LAST LIGHT's last-minute beat
+  // shortens the wait from 60 s to 45 s at 30 s.
+  const ship = new Campaign({ stepDelay: 0 });
+  ship.start(MISSIONS.findIndex((m) => m.id === 'm17'));
+  ship.bump('kills', 10); ship.update(0);
+  ok('THE BREACH\'s beat fires at 10 kills and raises the phase goal to 20',
+    ship.phase === 0 && ship.currentPhase.goal === 20 && ship.progress === 10,
+    `phase ${ship.phase}, goal ${ship.currentPhase.goal}, progress ${ship.progress}`);
+
+  const ship2 = new Campaign({ stepDelay: 0 });
+  ship2.start(MISSIONS.findIndex((m) => m.id === 'm18'));
+  ship2.bump('defences', 2); ship2.update(0);
+  ship2.bump('bosses', 1); ship2.update(0);
+  ok('LAST LIGHT walks to its last phase', ship2.phase === 2 && ship2.currentPhase.metric === 'seconds',
+    `phase ${ship2.phase}, metric ${ship2.currentPhase.metric}`);
+  ship2.update(30);
+  ok('LAST LIGHT\'s beat fires at 30 s and shortens the wait to 45 s',
+    ship2.currentPhase.goal === 45 && ship2.phase === 2,
+    `goal ${ship2.currentPhase.goal} at ${ship2.progress} s`);
+  ship2.update(15);
+  ok('the shortened wait is what finishes the campaign', ship2.done === true,
+    `done ${ship2.done} at ${ship2.progress} s`);
 
   // ---- report -----------------------------------------------------------
   if (failures.length) {

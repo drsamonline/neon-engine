@@ -36,12 +36,15 @@ What is done, what is planned, and what is deliberately out of scope.
   inside staircase within the controller's step limit, and loot that can only be
   reached from upstairs (`tests/world.cjs` asserts every one of those)
 - Drivable vehicles with arcade handling (`vehicle.js`)
+- **Authored beats inside a mission** — `BEATS` (a table keyed by mission id) fires a
+  line and a live `revisePhase` the first time a phase's progress reaches it, once per
+  run: THE BREACH raises its first phase to 20 down at 10 kills, LAST LIGHT cuts its
+  last wait from 60 s to 45 s at 30 s (`campaign.js` → `BEATS`, `tests/campaign.cjs`)
 
 ## Planned
 
-- More set-pieces, and the authored CONTENT for beats inside a mission: the engine can
-  now rewrite a live objective (`revisePhase`) and spawn on a beat, but no shipped
-  mission triggers one yet — that needs a beat table and a set-piece that uses it
+- More beats on the shipped missions, and a beat that changes the world (a spawn
+  table) rather than only the objective
 
 ## Considered and rejected
 
