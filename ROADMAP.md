@@ -40,11 +40,14 @@ What is done, what is planned, and what is deliberately out of scope.
   line and a live `revisePhase` the first time a phase's progress reaches it, once per
   run: THE BREACH raises its first phase to 20 down at 10 kills, LAST LIGHT cuts its
   last wait from 60 s to 45 s at 30 s (`campaign.js` → `BEATS`, `tests/campaign.cjs`)
+- **A beat that changes the world** — a beat may name an enemy type (`spawn`), and the
+  listener `GameBase` hands the Campaign spawns it at the player through the director:
+  THE BREACH sends a brute in at 10 kills (`campaign.js` → `spawnBeatEnemy`,
+  `tests/campaign.cjs`)
 
 ## Planned
 
-- More beats on the shipped missions, and a beat that changes the world (a spawn
-  table) rather than only the objective
+- More beats on the shipped missions
 
 ## Considered and rejected
 

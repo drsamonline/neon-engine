@@ -20,7 +20,7 @@ import { Bloom } from './postfx.js';
 import { Ally } from './ally.js';
 import { Vehicles } from './vehicle.js';
 import { Base } from './base.js';
-import { Campaign } from './campaign.js';
+import { Campaign, spawnBeatEnemy } from './campaign.js';
 import { installMenus } from './menus.js';
 import { installModes } from './modes.js';
 import { Music } from './music.js';
@@ -234,7 +234,10 @@ export class GameBase {
     this._applyProgression();
     if (this.cfg.campaign) {
       this.campaign = new Campaign({ hud: this.hud, audio: this.audio, music: this.music,
-        onReward: (c) => { this.progression.addCoins(c); this.meta.add('coins', c); } });
+        onReward: (c) => { this.progression.addCoins(c); this.meta.add('coins', c); },
+        // A beat can change the world, not only speak (1.26.3): one that names an
+        // enemy type spawns it at the player, through the director.
+        onBeat: (e) => spawnBeatEnemy(e, this.director, this.player.pos.clone()) });
     }
     this._initExtras();
     this._bindUI();

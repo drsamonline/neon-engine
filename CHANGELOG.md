@@ -3,6 +3,44 @@
 All notable changes to the Neon Engine and its games.
 Format: [Keep a Changelog](https://keepachangelog.com/). Versioning: [SemVer](https://semver.org/).
 
+## [1.26.3] — 2026-12-26
+
+> **Numbered 1.26.3.** A patch on 1.26.2: the beat hook was passed by nothing.
+> `campaign.js` and `gamebase.js`.
+
+### Added — a beat that changes the world, not only the objective
+
+`Campaign` already called `hooks.onBeat`, and `GameBase` built the Campaign with no
+`onBeat` at all — so every authored beat could only speak. The roadmap's last Planned
+line was a beat that changes the world (a spawn table) rather than only the objective.
+
+- A beat may name an enemy type: `{ phase, at, text, revise?, spawn? }`, `spawn` being
+  a key of `ENEMY_TYPES` in `ai.js`. THE BREACH (m17) phase 1 now sends a **brute** in
+  at 10 of 15 kills, alongside the goal it raises to 20.
+- The `onBeat` event carries the name: `{ mission, missionIndex, phase, index, text,
+  revise, spawn }`, `spawn` being `null` when the beat names none.
+- `spawnBeatEnemy(e, director, pos)` (exported) is the listener `GameBase` hands the
+  Campaign: a beat with a `spawn` calls `director.spawnAt(spawn, pos)` — the director
+  is still the only thing that spawns enemies — and a beat with none is a line and
+  nothing more. An absent event, a missing name or a director without `spawnAt`
+  returns `null` rather than throwing.
+- `gamebase.js` passes `onBeat: (e) => spawnBeatEnemy(e, this.director,
+  this.player.pos.clone())` to the Campaign it builds, so the beat fires at the player.
+
+### Tested
+
+`tests/campaign.cjs` 120 → **130** assertions: every beat's `spawn` is an enemy type
+`ai.js` defines, a shipped beat names one, a beat does not spawn before it fires, a
+fired beat reaches the director with its named type at the player, it spawns once and
+not on every later frame, a restart replays the beat and spawns exactly one more (not
+two), a beat with no `spawn` sends `null` and spawns nothing, and `spawnBeatEnemy`
+refuses a malformed event or director. `gamebase.js` is asserted by source, the same
+way the metric guard reads it: the import and the `onBeat` listener. Six mutations
+each red on their own case: the `spawn` field dropped from the event (1) · `spawn:
+'brute'` removed from BEATS (1) · `spawnBeatEnemy` spawning on any beat (1) · the
+`onBeat` line removed from `gamebase.js` (1) · the once-per-run guard removed (2) ·
+`start()` no longer clearing the fired set (1). Suite 277 → **287 passed, 0 failed**.
+
 ## [1.26.2] — 2026-12-25
 
 > **Numbered 1.26.2.** A patch on 1.26.1: the roadmap's last Planned line — the

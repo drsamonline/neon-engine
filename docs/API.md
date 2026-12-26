@@ -195,7 +195,7 @@ they are stopped by a wall you can see and circle it instead.
 Installs: `bed` (double regen) · `stash` · `turret` · `forge` (scrap over time).
 
 ### `campaign.js`
-`MISSIONS` (18) · `BEATS` · `phasesOf(mission)` · `new Campaign(hooks)`
+`MISSIONS` (18) · `BEATS` · `phasesOf(mission)` · `spawnBeatEnemy(event, director, pos)` · `new Campaign(hooks)`
 
 `start(index)` · `bump(metric, n)` · `update(dt)` · `revisePhase(patch)` ·
 `current` · `currentPhase` · `index` · `phase` · `done`
@@ -217,14 +217,20 @@ is no live phase (not started, finished, or inside the hand-off gap) or when a f
 is invalid. Completion still happens in `update()`, so a revision that is already met
 pays out through the one path that pays out.
 
-`BEATS` is the authored beat table, keyed by mission id: `{ phase, at, text, revise? }`.
+`BEATS` is the authored beat table, keyed by mission id: `{ phase, at, text, revise?, spawn? }`.
+`spawn` names an enemy type from `ENEMY_TYPES` (`ai.js`), and `spawnBeatEnemy(event, director, pos)`
+is the listener `GameBase` hands the Campaign: a beat with a `spawn` calls
+`director.spawnAt(spawn, pos)` — the director is still the only thing that spawns — and a beat
+without one is a line and nothing more.
 A beat fires the first time the live phase's progress reaches `at` — once per run, so a
 restart replays it — checked in `update()` **before** the completion loop, so a beat that
 raises the goal stops the phase closing on the old one. It calls
-`hooks.onBeat({ mission, missionIndex, phase, index, text, revise })`, says its `text`
+`hooks.onBeat({ mission, missionIndex, phase, index, text, revise, spawn })` (`spawn` is `null`
+when the beat names none), says its `text`
 through `hud.notify` when there is one, and files `revise` through `revisePhase`.
 `hooks.beats` overrides the table the way `hooks.missions` overrides the chain. Shipped:
-m17 raises its first phase to 20 kills at 10; m18 cuts its last wait from 60 s to 45 s at 30 s.
+m17 raises its first phase to 20 kills at 10 and spawns a brute; m18 cuts its last wait from 60 s
+to 45 s at 30 s.
 
 Metrics: `kills` · `stashes` · `headshots` · `upgrades` · `bosses` · `seconds` ·
 `hordeKills` · `cores` · `crafts` · `extractions` · `defences` · `arrests`

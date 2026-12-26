@@ -58,18 +58,34 @@ export const MISSIONS = [
 // reaches `at` — once per run, so a restart replays it. `revise` may only change
 // the brief, the goal or the metric, exactly as `revisePhase` accepts.
 /**
- * The authored beat table, keyed by mission id: `{ phase, at, text, revise? }`.
+ * The authored beat table, keyed by mission id: `{ phase, at, text, revise?, spawn? }`.
+ *
+ * `spawn` (1.26.3) names an enemy type the beat puts in the world at the player —
+ * the beat changes the fight, not only the objective. The name must be a key of
+ * `ENEMY_TYPES` in `ai.js`; `tests/campaign.cjs` fails on one that is not.
  */
 export const BEATS = {
   m17: [
     { phase: 0, at: 10, text: 'They are pulling back to the core.',
-      revise: { brief: 'They are digging in around the core — 20 down.', goal: 20 } },
+      revise: { brief: 'They are digging in around the core — 20 down.', goal: 20 },
+      spawn: 'brute' },
   ],
   m18: [
     { phase: 2, at: 30, text: 'The dust is settling — hold on.',
       revise: { goal: 45 } },
   ],
 };
+
+/**
+ * The listener `GameBase` hands the Campaign (1.26.3): a beat that names an enemy
+ * type spawns it at the player, through the director — the one thing that spawns
+ * enemies. A beat with no `spawn` is a line and nothing more, and an absent
+ * director or a malformed event is refused rather than thrown.
+ */
+export function spawnBeatEnemy(e, director, pos) {
+  if (!e || !e.spawn || !director || typeof director.spawnAt !== 'function') return null;
+  return director.spawnAt(e.spawn, pos);
+}
 
 // A mission's ordered phases. A plain mission is one implicit phase, so every
 // caller reads the same shape and there is no second code path to forget.
@@ -267,7 +283,7 @@ export class Campaign {
       if (b.text && this.hud && this.hud.notify) this.hud.notify(b.text);
       if (this.onBeat) {
         this.onBeat({ mission: m, missionIndex: this.index, phase: this.phase, index: i,
-          text: b.text || '', revise: b.revise || null });
+          text: b.text || '', revise: b.revise || null, spawn: b.spawn || null });
       }
     }
   }

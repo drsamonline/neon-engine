@@ -525,6 +525,76 @@ async function main() {
   ok('the shortened wait is what finishes the campaign', ship2.done === true,
     `done ${ship2.done} at ${ship2.progress} s`);
 
+  // ---- a beat that changes the world (1.26.3) -----------------------------
+  // The beat hook was passed by NOTHING: `GameBase` built the Campaign with no
+  // `onBeat`, so a beat could only speak. A beat may now name an enemy type
+  // (`spawn`), and `spawnBeatEnemy()` is the listener the engine hands the
+  // Campaign: the director spawns that type at the player.
+  const { spawnBeatEnemy } = mod;
+  ok('campaign.js exports the beat-to-world listener',
+    typeof spawnBeatEnemy === 'function',
+    'spawnBeatEnemy is missing — nothing turns a beat into a spawn');
+
+  const aiText = read('ai.js');
+  const enemyIds = new Set([...aiText.matchAll(/^  ([a-z][A-Za-z0-9]*): \{ name: /gm)].map((m) => m[1]));
+  ok('every beat spawn names an enemy type ai.js defines',
+    enemyIds.size > 0 && beatRows.every(({ b }) => b.spawn === undefined || enemyIds.has(b.spawn)),
+    `unknown enemy type in BEATS: ${beatRows.filter(({ b }) => b.spawn !== undefined && !enemyIds.has(b.spawn)).map(({ b }) => b.spawn).join(', ')}`);
+  ok('a shipped beat names an enemy type to spawn',
+    beatRows.some(({ b }) => typeof b.spawn === 'string' && b.spawn.length > 0),
+    'no shipped beat spawns anything — the roadmap\'s Planned line is still open');
+
+  const spawned = [];
+  const beatPos = { x: 1, y: 0, z: 2 };
+  const fakeDirector = { spawnAt: (type, pos) => { spawned.push({ type, pos }); return { type }; } };
+  const worldBeat = new Campaign({
+    stepDelay: 0,
+    beats: { wb: [{ phase: 0, at: 2, text: 'they are here', spawn: 'brute' }] },
+    missions: [{ id: 'wb', title: 'WB', brief: 'wb', reward: 1, metric: 'kills', goal: 5 }],
+    onBeat: (e) => spawnBeatEnemy(e, fakeDirector, beatPos),
+  });
+  worldBeat.start();
+  worldBeat.bump('kills', 1); worldBeat.update(0);
+  ok('a beat that names a spawn does not spawn before it fires', spawned.length === 0,
+    `spawned ${spawned.length} before the beat fired`);
+  worldBeat.bump('kills', 1); worldBeat.update(0);
+  ok('a fired beat reaches the director with its named type at the player',
+    spawned.length === 1 && spawned[0].type === 'brute' && spawned[0].pos === beatPos,
+    `spawned ${JSON.stringify(spawned)}`);
+  worldBeat.bump('kills', 1); worldBeat.update(0);
+  ok('the beat spawns once, not on every later frame', spawned.length === 1,
+    `spawned ${spawned.length} times`);
+  worldBeat.start();
+  worldBeat.bump('kills', 2); worldBeat.update(0);
+  ok('a restart replays the beat and spawns exactly one more, not two',
+    spawned.length === 2, `spawned ${spawned.length} times after the restart`);
+
+  // The event carries the name so a listener can act on it, and a beat with no
+  // `spawn` says so (`null`) and spawns nothing.
+  const payloads = [];
+  const plain = new Campaign({
+    stepDelay: 0,
+    beats: { pb: [{ phase: 0, at: 1, text: 'just a line' }] },
+    missions: [{ id: 'pb', title: 'PB', brief: 'pb', reward: 1, metric: 'kills', goal: 5 }],
+    onBeat: (e) => { payloads.push(e); return spawnBeatEnemy(e, fakeDirector, beatPos); },
+  });
+  plain.start(); plain.bump('kills', 1); plain.update(0);
+  ok('a beat with no spawn names none and spawns nothing',
+    payloads.length === 1 && payloads[0].spawn === null && spawned.length === 2,
+    `spawn field ${JSON.stringify(payloads.map((p) => p.spawn))}, spawned ${spawned.length}`);
+  ok('spawnBeatEnemy refuses an absent event, a director without spawnAt, or a missing name',
+    spawnBeatEnemy(null, fakeDirector, beatPos) === null
+      && spawnBeatEnemy({ spawn: 'brute' }, {}, beatPos) === null
+      && spawnBeatEnemy({ spawn: null }, fakeDirector, beatPos) === null,
+    'a malformed beat or director threw or spawned');
+
+  // The engine hands the Campaign that listener. Reading the source is the only
+  // way to assert wiring the browser boots — the same guard the metric check uses.
+  ok('gamebase.js hands the Campaign a beat listener that spawns at the player',
+    /import\s*\{[^}]*\bspawnBeatEnemy\b[^}]*\}\s*from\s*'\.\/campaign\.js'/.test(baseText)
+    && /onBeat:\s*\(e\)\s*=>\s*spawnBeatEnemy\(e,\s*this\.director,\s*this\.player\.pos\.clone\(\)\)/.test(baseText),
+    'gamebase.js builds the Campaign with no onBeat, or a listener that does not reach director.spawnAt');
+
   // ---- report -----------------------------------------------------------
   if (failures.length) {
     console.error('campaign test FAILED — ' + failures.length + ' failing, ' + pass + ' passing');
