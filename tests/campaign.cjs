@@ -595,6 +595,97 @@ async function main() {
     && /onBeat:\s*\(e\)\s*=>\s*spawnBeatEnemy\(e,\s*this\.director,\s*this\.player\.pos\.clone\(\)\)/.test(baseText),
     'gamebase.js builds the Campaign with no onBeat, or a listener that does not reach director.spawnAt');
 
+  // ---- more beats on the shipped missions (1.26.4) -----------------------
+  // The roadmap's Planned line was "more beats on the shipped missions". Until
+  // 1.26.4 the table held the two set-pieces only, so a plain one-metric mission
+  // never had a beat fire on it. Five plain missions now carry one, and this
+  // section walks EVERY shipped beat on the real chain — not a synthetic one.
+  const plainBeatIds = Object.keys(BEATS).filter((id) => phasesOf(MISSIONS.find((m) => m.id === id)).length === 1);
+  ok('a plain mission, not only a set-piece, carries a beat',
+    plainBeatIds.length > 0,
+    'every beat is on a set-piece — the roadmap\'s "more beats on the shipped missions" is still open');
+  ok('at least five plain missions carry a beat',
+    plainBeatIds.length >= 5,
+    `${plainBeatIds.length} plain mission(s) carry a beat: ${plainBeatIds.join(', ')}`);
+  ok('every beat revision that moves the goal still leaves it ahead of the point that fires it',
+    beatRows.every(({ b }) => !b.revise || b.revise.goal === undefined || b.revise.goal > b.at),
+    `a revision that sets goal <= at closes the phase the moment the beat speaks: ${beatRows.filter(({ b }) => b.revise && b.revise.goal !== undefined && !(b.revise.goal > b.at)).map(({ id }) => id).join(', ')}`);
+  ok('no beat files a revision that changes nothing',
+    beatRows.every(({ id, b }) => {
+      if (!b.revise) return true;
+      const ph = phasesOf(MISSIONS.find((m) => m.id === id))[b.phase];
+      const sameGoal = b.revise.goal === undefined || b.revise.goal !== ph.goal;
+      const sameBrief = b.revise.brief === undefined || b.revise.brief !== ph.brief;
+      return sameGoal && sameBrief;
+    }),
+    'a beat whose revision is the authored value is a beat that does nothing');
+
+  // The table's content, pinned: these are the five plain-mission beats this
+  // release ships and the goals they revise to — a beat that is dropped, has its
+  // revision removed or is rewritten is caught here, not only by the walk below.
+  const expectedPlain = {
+    m3: { at: 12, goal: 26, spawn: 'runner', text: 'They are digging in around the corner.' },
+    m4: { at: 6, goal: 14, spawn: null, text: 'They have started keeping their heads down.' },
+    m7: { at: 150, goal: 360, spawn: null, text: 'Halfway — the street is not empty yet.' },
+    m13: { at: 1, goal: 3, spawn: null, text: 'The first wave is broken — a second is already forming.' },
+    m16: { at: 60, goal: 120, spawn: 'brute', text: 'They are sending everything they have.' },
+  };
+  ok('the plain-mission beats are the five this release ships, with the goals they revise to',
+    plainBeatIds.slice().sort().join(',') === Object.keys(expectedPlain).sort().join(',')
+      && plainBeatIds.every((id) => {
+        const b = BEATS[id][0];
+        const e = expectedPlain[id];
+        return b && b.phase === 0 && b.at === e.at && b.text === e.text
+          && !!b.revise && b.revise.goal === e.goal
+          && (b.spawn || null) === e.spawn;
+      }),
+    JSON.stringify(Object.fromEntries(plainBeatIds.map((id) => [id, BEATS[id][0]]))));
+
+  const feed = (c, metric, n) => {
+    if (metric === 'seconds') c.update(n); else c.bump(metric, n);
+    c.update(0);
+  };
+  for (const id of Object.keys(BEATS)) {
+    const m = MISSIONS.find((x) => x.id === id);
+    const mi = MISSIONS.indexOf(m);
+    const phs = phasesOf(m);
+    for (let bi = 0; bi < BEATS[id].length; bi++) {
+      const b = BEATS[id][bi];
+      const ph = phs[b.phase];
+      const heard = [];
+      const events = [];
+      const c = new Campaign({
+        stepDelay: 0,
+        hud: { banner() {}, setObjective() {}, notify: (t) => heard.push(t) },
+        onBeat: (e) => events.push(e),
+      });
+      c.start(mi);
+      for (let k = 0; k < b.phase; k++) feed(c, c.currentPhase.metric, c.currentPhase.goal);
+      if (b.at > 1) feed(c, ph.metric, b.at - 1);
+      const quiet = events.length;
+      feed(c, ph.metric, 1);
+      ok(`shipped beat ${id}[${bi}] fires at ${b.at} ${ph.metric}, once, and says its line`,
+        quiet === 0 && events.length === 1 && events[0].text === b.text
+          && events[0].spawn === (b.spawn || null)
+          && heard.length === 1 && heard[0] === b.text,
+        `before ${quiet}, after ${events.length}, heard ${JSON.stringify(heard)}, spawn ${events[0] && events[0].spawn}`);
+      const goalAfter = b.revise && b.revise.goal !== undefined ? b.revise.goal : ph.goal;
+      ok(`shipped beat ${id}[${bi}] files its revision on the live phase`,
+        c.currentPhase.goal === goalAfter
+          && c.currentPhase.brief === (b.revise && b.revise.brief !== undefined ? b.revise.brief : ph.brief)
+          && c.currentPhase.metric === (b.revise && b.revise.metric !== undefined ? b.revise.metric : ph.metric),
+        `goal ${c.currentPhase.goal}, brief "${c.currentPhase.brief}", metric ${c.currentPhase.metric}`);
+      ok(`shipped beat ${id}[${bi}] leaves the phase open when it fires`,
+        !(c.index > mi || c.phase > b.phase || c.done),
+        `index ${c.index}, phase ${c.phase}, done ${c.done} at ${c.progress}`);
+      const need = goalAfter - c.progress;
+      if (need > 0) feed(c, c.currentPhase.metric, need);
+      ok(`shipped beat ${id}[${bi}] closes the phase on the revised goal`,
+        (c.index > mi || c.phase > b.phase || c.done) && events.length === 1,
+        `index ${c.index}, phase ${c.phase}, done ${c.done}, events ${events.length}`);
+    }
+  }
+
   // ---- report -----------------------------------------------------------
   if (failures.length) {
     console.error('campaign test FAILED — ' + failures.length + ' failing, ' + pass + ' passing');

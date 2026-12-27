@@ -3,6 +3,46 @@
 All notable changes to the Neon Engine and its games.
 Format: [Keep a Changelog](https://keepachangelog.com/). Versioning: [SemVer](https://semver.org/).
 
+## [1.26.4] — 2026-12-27
+
+> **Numbered 1.26.4.** A patch on 1.26.3: the roadmap's Planned line — more beats on
+> the shipped missions. `campaign.js` and `tests/campaign.cjs`.
+
+### Added — beats on the plain missions, not only the set-pieces
+
+`BEATS` held the two set-pieces only, so a plain one-metric mission never had a beat
+fire on it. Five plain missions now carry one, in the same `{ phase, at, text,
+revise?, spawn? }` shape:
+
+- **m3 CLEAR THE BLOCK** — at 12 of 20 kills: the block is dug in, the goal rises to
+  26, and a `runner` is put in at the player.
+- **m4 HEADHUNTER** — at 6 of 10 headshots: they start keeping their heads down,
+  the goal rises to 14.
+- **m7 LAST STAND** — at 150 s of 300: halfway, the wait rises to 360 s.
+- **m13 HOLD THE LINE** — at the first of 2 defence waves: a second is forming, the
+  goal rises to 3.
+- **m16 LEGEND** — at 60 of 100 kills: they send everything, the goal rises to 120,
+  and a `brute` is put in at the player.
+
+A beat's revision must leave its goal ahead of the point that fires it
+(`revise.goal > at`) or the phase would close the moment the beat spoke; and a
+revision that only restates the authored goal is not a revision. Both are guarded in
+`tests/campaign.cjs` now.
+
+### Tested
+
+`tests/campaign.cjs` 130 → **163** assertions: a plain mission carries a beat, at
+least five do, the five are the ones this release ships with the goals they revise to
+(pinned), every beat's revised goal is ahead of its `at`, no beat files a no-op
+revision, and every shipped beat — the five new ones and both set-pieces — is walked
+on the REAL chain: quiet below `at`, fires once at `at` with its line through the HUD
+and its `spawn` on the event, files its revision on the live phase, leaves the phase
+open when it fires, and closes the phase on the revised goal. Seven mutations each red
+on their own case: the m13 beat dropped (2) · m13's `at` at its goal (2) · m13's
+revised goal behind its `at` (4) · m4's revision restating the authored goal (2) ·
+m16's revision removed (1) · m7's line altered (1) · m16's spawn removed (1). Suite
+287 → **319 passed, 0 failed**; `check-docs`, `check-links`, `check-meta` clean.
+
 ## [1.26.3] — 2026-12-26
 
 > **Numbered 1.26.3.** A patch on 1.26.2: the beat hook was passed by nothing.

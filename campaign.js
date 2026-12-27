@@ -63,8 +63,37 @@ export const MISSIONS = [
  * `spawn` (1.26.3) names an enemy type the beat puts in the world at the player —
  * the beat changes the fight, not only the objective. The name must be a key of
  * `ENEMY_TYPES` in `ai.js`; `tests/campaign.cjs` fails on one that is not.
+ *
+ * Since 1.26.4 the table is not set-pieces only: five plain missions carry a beat
+ * too, so a beat fires on a one-metric mission the same way. A revision must still
+ * be ahead of the point that fires it (`revise.goal > at`), or the phase would close
+ * the moment the beat spoke.
  */
 export const BEATS = {
+  // ---- plain missions: one beat each, the same shape as a set-piece's ----
+  m4: [
+    { phase: 0, at: 6, text: 'They have started keeping their heads down.',
+      revise: { brief: 'They are ducking — land 14 headshots.', goal: 14 } },
+  ],
+  m3: [
+    { phase: 0, at: 12, text: 'They are digging in around the corner.',
+      revise: { brief: 'They are dug in — clear 26.', goal: 26 },
+      spawn: 'runner' },
+  ],
+  m7: [
+    { phase: 0, at: 150, text: 'Halfway — the street is not empty yet.',
+      revise: { goal: 360 } },
+  ],
+  m13: [
+    { phase: 0, at: 1, text: 'The first wave is broken — a second is already forming.',
+      revise: { brief: 'Hold three defence waves.', goal: 3 } },
+  ],
+  m16: [
+    { phase: 0, at: 60, text: 'They are sending everything they have.',
+      revise: { brief: 'Survive to ten minutes and clear 120.', goal: 120 },
+      spawn: 'brute' },
+  ],
+  // ---- the set-pieces ----
   m17: [
     { phase: 0, at: 10, text: 'They are pulling back to the core.',
       revise: { brief: 'They are digging in around the core — 20 down.', goal: 20 },

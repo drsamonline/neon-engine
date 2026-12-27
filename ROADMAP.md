@@ -44,10 +44,15 @@ What is done, what is planned, and what is deliberately out of scope.
   listener `GameBase` hands the Campaign spawns it at the player through the director:
   THE BREACH sends a brute in at 10 kills (`campaign.js` → `spawnBeatEnemy`,
   `tests/campaign.cjs`)
+- **Beats on the plain missions** — five one-metric missions carry a beat of their own
+  (m3, m4, m7, m13, m16): a line, a live revision of the goal, and on m3 and m16 a
+  spawn (`campaign.js` → `BEATS`, `tests/campaign.cjs`)
 
 ## Planned
 
-- More beats on the shipped missions
+- Nothing is open at the moment — the last planned line (more beats on the shipped
+  missions) shipped in 1.26.4: five plain missions now carry a beat beside the two
+  set-pieces.
 
 ## Considered and rejected
 
