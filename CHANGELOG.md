@@ -3,6 +3,42 @@
 All notable changes to the Neon Engine and its games.
 Format: [Keep a Changelog](https://keepachangelog.com/). Versioning: [SemVer](https://semver.org/).
 
+## [1.26.5] — 2026-12-28
+
+> **Numbered 1.26.5.** A patch on 1.26.4: `revisePhase` has accepted `metric` since
+> 1.26.0 and no shipped beat ever passed it — the only exercise was a synthetic
+> `hooks.beats` test. LAST LIGHT's last phase now swaps the metric at 30 s.
+> `campaign.js` and `tests/campaign.cjs`.
+
+### Changed — a beat that swaps the metric the phase is measured by
+
+`revise.metric` was the one revision field the shipped content never used: every
+beat revised a goal or a brief. LAST LIGHT (m18) phase 3 asked for 60 s and then
+shortened that wait to 45 s. It now stops asking for seconds:
+
+- **m18 LAST LIGHT, phase 3** — at 30 s the line is "The dust is settling — and
+  they are coming for the last of it." and the phase is revised to
+  `{ brief: 'The dust has not settled — put down 12.', metric: 'kills', goal: 12 }`.
+  Progress resets to zero, because the seconds already counted belong to the
+  objective that asked for them (`revisePhase` has done that since 1.26.0).
+
+A revision that changes the metric is measured in different units from `at`, so the
+`revise.goal > at` guard now applies only to a revision that keeps the metric; a
+metric swap is kept open by the reset. Two more guards: a beat that revises to the
+phase's own metric does nothing, and a revision's metric must be one the engine
+feeds (`MISSION_METRICS`).
+
+### Tested
+
+`tests/campaign.cjs` 163 → **168** assertions: a shipped beat swaps the metric, the
+swap is to a different wired metric, the swap is LAST LIGHT's last phase pinned at
+30 s → 12 kills, the walkthrough walks the swapped phase, and the per-beat walk
+asserts the swapped metric starts from zero. The per-beat walk now guards a beat
+that closes its own phase instead of throwing a `TypeError`. Five mutations each red
+on their own case: `revise.metric` dropped from m18 (7), goal 12 → 20 (3), `at` 30 →
+20 (1), the metric renamed to an unwired `nonsense` (5), the metric-change reset
+removed (7). Suite green; `check-docs` 90/90, `check-links` and `check-meta` clean.
+
 ## [1.26.4] — 2026-12-27
 
 > **Numbered 1.26.4.** A patch on 1.26.3: the roadmap's Planned line — more beats on

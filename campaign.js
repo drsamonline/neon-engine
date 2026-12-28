@@ -68,6 +68,13 @@ export const MISSIONS = [
  * too, so a beat fires on a one-metric mission the same way. A revision must still
  * be ahead of the point that fires it (`revise.goal > at`), or the phase would close
  * the moment the beat spoke.
+ *
+ * Since 1.26.5 a beat may also swap the METRIC the live phase is measured by
+ * (`revise.metric`). The new objective starts from zero, exactly as a phase
+ * hand-off onto another metric does, and `at` is then in the OLD metric's units,
+ * so `revise.goal > at` no longer means anything for that beat — the reset is what
+ * keeps the phase open. LAST LIGHT (m18) is the shipped one: after 30 s of the
+ * wait the dust has not settled and the last phase asks for 12 kills instead.
  */
 export const BEATS = {
   // ---- plain missions: one beat each, the same shape as a set-piece's ----
@@ -100,8 +107,8 @@ export const BEATS = {
       spawn: 'brute' },
   ],
   m18: [
-    { phase: 2, at: 30, text: 'The dust is settling — hold on.',
-      revise: { goal: 45 } },
+    { phase: 2, at: 30, text: 'The dust is settling — and they are coming for the last of it.',
+      revise: { brief: 'The dust has not settled — put down 12.', metric: 'kills', goal: 12 } },
   ],
 };
 

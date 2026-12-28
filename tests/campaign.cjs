@@ -383,6 +383,13 @@ async function main() {
     'BEATS is missing or empty — the roadmap\'s Planned line is still open');
 
   const beatRows = Object.keys(BEATS).flatMap((id) => (BEATS[id] || []).map((b) => ({ id, b })));
+  // A revision that changes the METRIC is measured in different units from `at`
+  // (which counted the OLD metric), so the ahead-of-`at` rule does not apply to it:
+  // the reset of progress to zero is what keeps that phase open.
+  const revisesMetric = (id, b) => {
+    const ph = phasesOf(MISSIONS.find((m) => m.id === id))[b.phase];
+    return !!(b.revise && b.revise.metric !== undefined && b.revise.metric !== ph.metric);
+  };
   ok('every beat names a mission in the shipped chain',
     Object.keys(BEATS).every((id) => MISSIONS.some((m) => m.id === id)),
     `unknown mission id in BEATS: ${Object.keys(BEATS).filter((id) => !MISSIONS.some((m) => m.id === id)).join(', ')}`);
@@ -518,12 +525,36 @@ async function main() {
   ok('LAST LIGHT walks to its last phase', ship2.phase === 2 && ship2.currentPhase.metric === 'seconds',
     `phase ${ship2.phase}, metric ${ship2.currentPhase.metric}`);
   ship2.update(30);
-  ok('LAST LIGHT\'s beat fires at 30 s and shortens the wait to 45 s',
-    ship2.currentPhase.goal === 45 && ship2.phase === 2,
-    `goal ${ship2.currentPhase.goal} at ${ship2.progress} s`);
+  const lastLight = ship2.currentPhase;
+  ok('LAST LIGHT\'s beat fires at 30 s and swaps the wait for 12 kills',
+    ship2.phase === 2 && !!lastLight && lastLight.metric === 'kills'
+      && lastLight.goal === 12 && ship2.progress === 0,
+    lastLight ? `phase ${ship2.phase}, metric ${lastLight.metric}, goal ${lastLight.goal}, progress ${ship2.progress}`
+      : `no live phase after 30 s — done ${ship2.done}, phase ${ship2.phase}`);
   ship2.update(15);
-  ok('the shortened wait is what finishes the campaign', ship2.done === true,
-    `done ${ship2.done} at ${ship2.progress} s`);
+  ok('the wait it replaced no longer advances the swapped phase', ship2.progress === 0 && !ship2.done,
+    `progress ${ship2.progress} s after 15 more seconds, done ${ship2.done}`);
+  ship2.bump('kills', 12); ship2.update(0);
+  ok('the kills are what finish the campaign now', ship2.done === true,
+    `done ${ship2.done} at ${ship2.progress} kills`);
+
+  // ---- a beat that swaps the metric (1.26.5) ------------------------------
+  // revisePhase() has accepted `metric` since 1.26.0 and no shipped beat ever
+  // passed it — the only exercise was a synthetic `hooks.beats` test. LAST LIGHT's
+  // last phase now stops asking for seconds at 30 s and asks for 12 kills.
+  const metricSwaps = beatRows.filter(({ id, b }) => revisesMetric(id, b));
+  ok('a shipped beat swaps the metric the live phase is measured by',
+    metricSwaps.length > 0,
+    'no beat in BEATS changes the metric — revise.metric is exercised by no shipped content');
+  ok('every beat that swaps the metric swaps it to a different metric the engine feeds',
+    beatRows.every(({ id, b }) => b.revise === undefined || b.revise.metric === undefined
+      || (revisesMetric(id, b) && MISSION_METRICS.includes(b.revise.metric))),
+    `a beat revising to the phase's own metric does nothing; one revising to an unwired metric dead-ends: ${beatRows.filter(({ id, b }) => b.revise && b.revise.metric !== undefined && !(revisesMetric(id, b) && MISSION_METRICS.includes(b.revise.metric))).map(({ id }) => id).join(', ')}`);
+  ok('the shipped metric swap is LAST LIGHT\'s last phase, 30 s -> 12 kills',
+    metricSwaps.length === 1 && metricSwaps[0].id === 'm18' && metricSwaps[0].b.phase === 2
+      && metricSwaps[0].b.at === 30 && metricSwaps[0].b.revise.metric === 'kills'
+      && metricSwaps[0].b.revise.goal === 12,
+    JSON.stringify(metricSwaps.map(({ id, b }) => ({ id, at: b.at, revise: b.revise }))));
 
   // ---- a beat that changes the world (1.26.3) -----------------------------
   // The beat hook was passed by NOTHING: `GameBase` built the Campaign with no
@@ -607,16 +638,18 @@ async function main() {
   ok('at least five plain missions carry a beat',
     plainBeatIds.length >= 5,
     `${plainBeatIds.length} plain mission(s) carry a beat: ${plainBeatIds.join(', ')}`);
-  ok('every beat revision that moves the goal still leaves it ahead of the point that fires it',
-    beatRows.every(({ b }) => !b.revise || b.revise.goal === undefined || b.revise.goal > b.at),
-    `a revision that sets goal <= at closes the phase the moment the beat speaks: ${beatRows.filter(({ b }) => b.revise && b.revise.goal !== undefined && !(b.revise.goal > b.at)).map(({ id }) => id).join(', ')}`);
+  ok('every beat revision that moves the goal without changing the metric still leaves it ahead of the point that fires it',
+    beatRows.every(({ id, b }) => !b.revise || b.revise.goal === undefined
+      || revisesMetric(id, b) || b.revise.goal > b.at),
+    `a revision that sets goal <= at closes the phase the moment the beat speaks: ${beatRows.filter(({ id, b }) => b.revise && b.revise.goal !== undefined && !revisesMetric(id, b) && !(b.revise.goal > b.at)).map(({ id }) => id).join(', ')}`);
   ok('no beat files a revision that changes nothing',
     beatRows.every(({ id, b }) => {
       if (!b.revise) return true;
       const ph = phasesOf(MISSIONS.find((m) => m.id === id))[b.phase];
       const sameGoal = b.revise.goal === undefined || b.revise.goal !== ph.goal;
       const sameBrief = b.revise.brief === undefined || b.revise.brief !== ph.brief;
-      return sameGoal && sameBrief;
+      const sameMetric = b.revise.metric === undefined || b.revise.metric !== ph.metric;
+      return sameGoal && sameBrief && sameMetric;
     }),
     'a beat whose revision is the authored value is a beat that does nothing');
 
@@ -670,16 +703,24 @@ async function main() {
           && heard.length === 1 && heard[0] === b.text,
         `before ${quiet}, after ${events.length}, heard ${JSON.stringify(heard)}, spawn ${events[0] && events[0].spawn}`);
       const goalAfter = b.revise && b.revise.goal !== undefined ? b.revise.goal : ph.goal;
+      // A beat that leaves NO live phase has closed it on the old goal — read
+      // once and guarded, so that is a named failure and not a TypeError.
+      const cur = c.currentPhase;
       ok(`shipped beat ${id}[${bi}] files its revision on the live phase`,
-        c.currentPhase.goal === goalAfter
-          && c.currentPhase.brief === (b.revise && b.revise.brief !== undefined ? b.revise.brief : ph.brief)
-          && c.currentPhase.metric === (b.revise && b.revise.metric !== undefined ? b.revise.metric : ph.metric),
-        `goal ${c.currentPhase.goal}, brief "${c.currentPhase.brief}", metric ${c.currentPhase.metric}`);
+        !!cur && cur.goal === goalAfter
+          && cur.brief === (b.revise && b.revise.brief !== undefined ? b.revise.brief : ph.brief)
+          && cur.metric === (b.revise && b.revise.metric !== undefined ? b.revise.metric : ph.metric),
+        cur ? `goal ${cur.goal}, brief "${cur.brief}", metric ${cur.metric}`
+          : 'no live phase after the beat fired — the phase closed on the goal it replaced');
+      if (revisesMetric(id, b)) {
+        ok(`shipped beat ${id}[${bi}] starts the swapped metric from zero`,
+          c.progress === 0, `progress ${c.progress} carried into the metric the beat swapped to`);
+      }
       ok(`shipped beat ${id}[${bi}] leaves the phase open when it fires`,
-        !(c.index > mi || c.phase > b.phase || c.done),
+        !!cur && !(c.index > mi || c.phase > b.phase || c.done),
         `index ${c.index}, phase ${c.phase}, done ${c.done} at ${c.progress}`);
-      const need = goalAfter - c.progress;
-      if (need > 0) feed(c, c.currentPhase.metric, need);
+      const need = cur ? goalAfter - c.progress : 0;
+      if (need > 0) feed(c, cur.metric, need);
       ok(`shipped beat ${id}[${bi}] closes the phase on the revised goal`,
         (c.index > mi || c.phase > b.phase || c.done) && events.length === 1,
         `index ${c.index}, phase ${c.phase}, done ${c.done}, events ${events.length}`);

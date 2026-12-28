@@ -229,10 +229,12 @@ raises the goal stops the phase closing on the old one. It calls
 when the beat names none), says its `text`
 through `hud.notify` when there is one, and files `revise` through `revisePhase`.
 `hooks.beats` overrides the table the way `hooks.missions` overrides the chain. Shipped:
-m17 raises its first phase to 20 kills at 10 and spawns a brute; m18 cuts its last wait from 60 s
-to 45 s at 30 s; and five plain missions carry a beat — m3 (12 kills → 26, a runner),
-m4 (6 headshots → 14), m7 (150 s → 360 s), m13 (first of 2 waves → 3), m16 (60 kills → 120,
-a brute). A beat's `revise.goal` must be greater than its `at`, or the phase closes as it fires.
+m17 raises its first phase to 20 kills at 10 and spawns a brute; m18 swaps its last phase from
+seconds to 12 kills at 30 s (`revise.metric` — progress starts from zero); and five plain
+missions carry a beat — m3 (12 kills → 26, a runner), m4 (6 headshots → 14), m7 (150 s → 360 s),
+m13 (first of 2 waves → 3), m16 (60 kills → 120, a brute). A beat's `revise.goal` must be
+greater than its `at` when the revision keeps the metric, or the phase closes as it fires; a
+revision that changes the metric is kept open by the reset to zero instead.
 
 Metrics: `kills` · `stashes` · `headshots` · `upgrades` · `bosses` · `seconds` ·
 `hordeKills` · `cores` · `crafts` · `extractions` · `defences` · `arrests`

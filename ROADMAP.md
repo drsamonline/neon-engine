@@ -47,12 +47,15 @@ What is done, what is planned, and what is deliberately out of scope.
 - **Beats on the plain missions** — five one-metric missions carry a beat of their own
   (m3, m4, m7, m13, m16): a line, a live revision of the goal, and on m3 and m16 a
   spawn (`campaign.js` → `BEATS`, `tests/campaign.cjs`)
+- **A beat that swaps the metric** — LAST LIGHT's last phase stops asking for seconds
+  at 30 s and asks for 12 kills instead, the new objective starting from zero
+  (`campaign.js` → `BEATS`, `revisePhase`, `tests/campaign.cjs`)
 
 ## Planned
 
 - Nothing is open at the moment — the last planned line (more beats on the shipped
-  missions) shipped in 1.26.4: five plain missions now carry a beat beside the two
-  set-pieces.
+  missions) shipped in 1.26.4, and 1.26.5 used the one revision field no beat had
+  passed: `revise.metric`, on LAST LIGHT's last phase.
 
 ## Considered and rejected
 
