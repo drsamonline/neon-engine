@@ -50,12 +50,16 @@ What is done, what is planned, and what is deliberately out of scope.
 - **A beat that swaps the metric** — LAST LIGHT's last phase stops asking for seconds
   at 30 s and asks for 12 kills instead, the new objective starting from zero
   (`campaign.js` → `BEATS`, `revisePhase`, `tests/campaign.cjs`)
+- **A metric swap on a plain mission** — BREAKER (m9) is one core and one goal, so its
+  beat fires ON the goal it replaces: the core is down, hold the yard for 20 kills and
+  a brute is put in at the player (`campaign.js` → `BEATS`, `tests/campaign.cjs`)
 
 ## Planned
 
 - Nothing is open at the moment — the last planned line (more beats on the shipped
-  missions) shipped in 1.26.4, and 1.26.5 used the one revision field no beat had
-  passed: `revise.metric`, on LAST LIGHT's last phase.
+  missions) shipped in 1.26.4, 1.26.5 used the one revision field no beat had passed
+  (`revise.metric`, on LAST LIGHT's last phase) and 1.26.6 put that swap on a plain
+  mission, BREAKER, where the beat fires on the goal it replaces.
 
 ## Considered and rejected
 

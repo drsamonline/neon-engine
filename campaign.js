@@ -75,6 +75,12 @@ export const MISSIONS = [
  * so `revise.goal > at` no longer means anything for that beat — the reset is what
  * keeps the phase open. LAST LIGHT (m18) is the shipped one: after 30 s of the
  * wait the dust has not settled and the last phase asks for 12 kills instead.
+ *
+ * Since 1.26.6 a PLAIN mission swaps the metric too — BREAKER (m9) is one metric
+ * and one goal (`cores` 1), so its beat fires ON the goal it is replacing
+ * (`at === goal`). That is the one shape where the beat is what keeps the phase
+ * open: beats are checked before the completion loop, and the reset to zero the
+ * swap does leaves the phase at 0 of 20 rather than closed at 1 of 1.
  */
 export const BEATS = {
   // ---- plain missions: one beat each, the same shape as a set-piece's ----
@@ -98,6 +104,14 @@ export const BEATS = {
   m16: [
     { phase: 0, at: 60, text: 'They are sending everything they have.',
       revise: { brief: 'Survive to ten minutes and clear 120.', goal: 120 },
+      spawn: 'brute' },
+  ],
+  // The one beat that fires ON the goal it replaces: the core is the whole
+  // objective (1 of 1), so there is no "before the goal" to fire at — the beat
+  // speaks as the core goes down and the phase turns into holding the yard.
+  m9: [
+    { phase: 0, at: 1, text: 'The core is down — and they are coming for the yard.',
+      revise: { brief: 'The core is down — hold the yard, 20 down.', metric: 'kills', goal: 20 },
       spawn: 'brute' },
   ],
   // ---- the set-pieces ----

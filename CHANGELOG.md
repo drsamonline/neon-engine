@@ -3,6 +3,41 @@
 All notable changes to the Neon Engine and its games.
 Format: [Keep a Changelog](https://keepachangelog.com/). Versioning: [SemVer](https://semver.org/).
 
+## [1.26.6] — 2026-12-29
+
+> **Numbered 1.26.6.** A patch on 1.26.5: every metric swap so far was on a set-piece
+> phase. BREAKER (m9) is a plain one-metric mission and its beat fires ON the goal it
+> replaces. `campaign.js` and `tests/campaign.cjs`.
+
+### Changed — a beat that swaps the metric on a plain mission
+
+1.26.5 put `revise.metric` on LAST LIGHT's last phase — a set-piece phase, with
+progress to spare before its goal. A plain mission has one metric and one goal, and
+BREAKER's goal is a single core, so its beat has no "before the goal" to fire at:
+
+- **m9 BREAKER** — at 1 of 1 core: "The core is down — and they are coming for the
+  yard." The phase is revised to `{ brief: 'The core is down — hold the yard, 20
+  down.', metric: 'kills', goal: 20 }`, progress resets to zero, and a `brute` is put
+  in at the player — the beat names the enemy that makes the new objective reachable.
+
+This is the one shape where the beat itself is what keeps the phase open: beats are
+checked before the completion loop, so the beat fires on the core and the reset to
+zero leaves the phase at 0 of 20 rather than closed at 1 of 1. The `at` invariant now
+reads `at <= goal` for a beat that swaps the metric (`at < goal` otherwise — a beat
+past the goal is still unreachable, since the phase closes before it can speak).
+
+### Tested
+
+`tests/campaign.cjs` 168 → **178** assertions: the shipped swaps are pinned to two
+(LAST LIGHT 30 s → 12 kills, BREAKER a core → 20 kills), BREAKER is pinned as the one
+beat that fires on the goal it replaces, and a synthetic one-core twin is walked with
+and without the beat — the swap leaves the phase open, the replaced metric no longer
+advances it, the swapped metric completes it, and without the beat the same mission
+closes on its core. Six mutations each red on their own case: m9's `at` 1 → 2 (9),
+`revise.metric` dropped (3), goal 20 → 12 (2), the spawn removed (1), the metric-change
+reset removed (10), the beat check moved after the completion loop (8). Suite 325 →
+335 passed, 0 failed; `check-docs`, `check-links` and `check-meta` clean.
+
 ## [1.26.5] — 2026-12-28
 
 > **Numbered 1.26.5.** A patch on 1.26.4: `revisePhase` has accepted `metric` since

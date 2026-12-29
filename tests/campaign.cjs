@@ -397,7 +397,13 @@ async function main() {
     beatRows.every(({ id, b }) => {
       const m = MISSIONS.find((x) => x.id === id);
       const ph = phasesOf(m)[b.phase];
-      return !!ph && Number.isFinite(b.at) && b.at > 0 && b.at < ph.goal
+      if (!ph) return false;
+      // A beat that swaps the metric is measured in the OLD metric's units, and
+      // the swap resets progress, so it may fire ON the goal it replaces (at ===
+      // goal) — BREAKER's one core is the whole phase. Past the goal is still
+      // unreachable: the phase closes before the beat can speak.
+      const inside = revisesMetric(id, b) ? b.at <= ph.goal : b.at < ph.goal;
+      return Number.isFinite(b.at) && b.at > 0 && inside
         && typeof b.text === 'string' && b.text.trim().length > 0;
     }),
     'a beat with no live phase, an unreachable `at`, or no line to say can never fire');
@@ -550,10 +556,12 @@ async function main() {
     beatRows.every(({ id, b }) => b.revise === undefined || b.revise.metric === undefined
       || (revisesMetric(id, b) && MISSION_METRICS.includes(b.revise.metric))),
     `a beat revising to the phase's own metric does nothing; one revising to an unwired metric dead-ends: ${beatRows.filter(({ id, b }) => b.revise && b.revise.metric !== undefined && !(revisesMetric(id, b) && MISSION_METRICS.includes(b.revise.metric))).map(({ id }) => id).join(', ')}`);
-  ok('the shipped metric swap is LAST LIGHT\'s last phase, 30 s -> 12 kills',
-    metricSwaps.length === 1 && metricSwaps[0].id === 'm18' && metricSwaps[0].b.phase === 2
-      && metricSwaps[0].b.at === 30 && metricSwaps[0].b.revise.metric === 'kills'
-      && metricSwaps[0].b.revise.goal === 12,
+  ok('the shipped metric swaps are LAST LIGHT\'s last phase, 30 s -> 12 kills, and BREAKER\'s one phase, a core -> 20 kills',
+    metricSwaps.length === 2
+      && metricSwaps.some(({ id, b }) => id === 'm18' && b.phase === 2 && b.at === 30
+        && b.revise.metric === 'kills' && b.revise.goal === 12)
+      && metricSwaps.some(({ id, b }) => id === 'm9' && b.phase === 0 && b.at === 1
+        && b.revise.metric === 'kills' && b.revise.goal === 20),
     JSON.stringify(metricSwaps.map(({ id, b }) => ({ id, at: b.at, revise: b.revise }))));
 
   // ---- a beat that changes the world (1.26.3) -----------------------------
@@ -662,8 +670,9 @@ async function main() {
     m7: { at: 150, goal: 360, spawn: null, text: 'Halfway — the street is not empty yet.' },
     m13: { at: 1, goal: 3, spawn: null, text: 'The first wave is broken — a second is already forming.' },
     m16: { at: 60, goal: 120, spawn: 'brute', text: 'They are sending everything they have.' },
+    m9: { at: 1, goal: 20, spawn: 'brute', text: 'The core is down — and they are coming for the yard.' },
   };
-  ok('the plain-mission beats are the five this release ships, with the goals they revise to',
+  ok('the plain-mission beats are the six this release ships, with the goals they revise to',
     plainBeatIds.slice().sort().join(',') === Object.keys(expectedPlain).sort().join(',')
       && plainBeatIds.every((id) => {
         const b = BEATS[id][0];
@@ -726,6 +735,53 @@ async function main() {
         `index ${c.index}, phase ${c.phase}, done ${c.done}, events ${events.length}`);
     }
   }
+
+  // ---- a beat that swaps the metric ON the goal it replaces (1.26.6) ------
+  // Every metric swap so far was on a set-piece phase, with progress to spare
+  // before its goal. BREAKER (m9) is one metric and one goal — `cores` 1 — so
+  // there is no "before the goal" to fire at: its beat fires AT the goal it
+  // replaces. That is the one shape where the beat is what keeps the phase open
+  // (beats run before the completion loop, and the swap resets progress to zero).
+  ok('a shipped beat fires ON the goal it replaces, and it is BREAKER\'s',
+    beatRows.filter(({ id, b }) => {
+      const ph = phasesOf(MISSIONS.find((x) => x.id === id))[b.phase];
+      return revisesMetric(id, b) && b.at === ph.goal;
+    }).map(({ id }) => id).join(',') === 'm9',
+    `beats at their own goal: ${beatRows.filter(({ id, b }) => {
+      const ph = phasesOf(MISSIONS.find((x) => x.id === id))[b.phase];
+      return revisesMetric(id, b) && b.at === ph.goal;
+    }).map(({ id }) => id).join(', ')}`);
+
+  // Walked on a synthetic twin of that mission, with and without the beat.
+  const onGoal = new Campaign({
+    stepDelay: 0,
+    beats: { og: [{ phase: 0, at: 1, text: 'the core is down',
+      revise: { brief: 'hold the yard', metric: 'kills', goal: 20 } }] },
+    missions: [{ id: 'og', title: 'OG', brief: 'og', reward: 1, metric: 'cores', goal: 1 }],
+  });
+  onGoal.start();
+  onGoal.bump('cores', 1); onGoal.update(0);
+  ok('a beat that swaps the metric ON the goal it replaces leaves the phase open',
+    onGoal.phase === 0 && onGoal.index === 0 && !onGoal.done && onGoal.progress === 0
+      && onGoal.currentPhase.metric === 'kills' && onGoal.currentPhase.goal === 20,
+    `phase ${onGoal.phase}, index ${onGoal.index}, done ${onGoal.done}, progress ${onGoal.progress}, ` +
+      `metric ${onGoal.currentPhase && onGoal.currentPhase.metric}, goal ${onGoal.currentPhase && onGoal.currentPhase.goal}`);
+  onGoal.bump('cores', 5); onGoal.update(0);
+  ok('the metric the beat replaced no longer advances the swapped phase',
+    onGoal.progress === 0 && !onGoal.done,
+    `progress ${onGoal.progress} on cores, done ${onGoal.done}`);
+  onGoal.bump('kills', 20); onGoal.update(0);
+  ok('the metric the beat swapped to is what completes the phase', onGoal.done === true,
+    `done ${onGoal.done} at ${onGoal.progress} kills`);
+
+  const noBeat = new Campaign({
+    stepDelay: 0,
+    missions: [{ id: 'nb', title: 'NB', brief: 'nb', reward: 1, metric: 'cores', goal: 1 }],
+  });
+  noBeat.start(); noBeat.bump('cores', 1); noBeat.update(0);
+  ok('without the beat the same one-core mission closes on the core — the beat is what holds it open',
+    noBeat.done === true && noBeat.progress === 1,
+    `done ${noBeat.done} at ${noBeat.progress} cores`);
 
   // ---- report -----------------------------------------------------------
   if (failures.length) {

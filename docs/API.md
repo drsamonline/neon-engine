@@ -232,9 +232,12 @@ through `hud.notify` when there is one, and files `revise` through `revisePhase`
 m17 raises its first phase to 20 kills at 10 and spawns a brute; m18 swaps its last phase from
 seconds to 12 kills at 30 s (`revise.metric` — progress starts from zero); and five plain
 missions carry a beat — m3 (12 kills → 26, a runner), m4 (6 headshots → 14), m7 (150 s → 360 s),
-m13 (first of 2 waves → 3), m16 (60 kills → 120, a brute). A beat's `revise.goal` must be
+m13 (first of 2 waves → 3), m16 (60 kills → 120, a brute). BREAKER (m9) is a plain
+mission whose beat fires ON the goal it replaces: at its one core the phase becomes 20 kills
+(`revise.metric`, progress from zero) and a brute is put in. A beat's `revise.goal` must be
 greater than its `at` when the revision keeps the metric, or the phase closes as it fires; a
-revision that changes the metric is kept open by the reset to zero instead.
+revision that changes the metric is kept open by the reset to zero instead, and may fire at
+`at <= goal` — `at === goal` is the one shape where the beat is what stops the close.
 
 Metrics: `kills` · `stashes` · `headshots` · `upgrades` · `bosses` · `seconds` ·
 `hordeKills` · `cores` · `crafts` · `extractions` · `defences` · `arrests`
