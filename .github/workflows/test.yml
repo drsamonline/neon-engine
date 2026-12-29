@@ -67,3 +67,21 @@ jobs:
       # its enemy, its biome weight and an enemy it spawned.
       - name: Content-pack test
         run: node tests/mods.cjs
+
+  # The five checks, run where the code changes. A check run by a sweep is a check that runs once.
+  # Self-contained: its own checkout and install.
+  gate-kit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Install the page suite's one dependency
+        run: npm install --no-save puppeteer-core
+      - name: The five checks, pinned to gate-kit's canonical commit
+        run: |
+          git clone --quiet https://github.com/drsamonline/gate-kit /tmp/gate-kit
+          git -C /tmp/gate-kit checkout --quiet 67be0cae27e2a9bfcc18ffc3583103eb1673131e
+          node /tmp/gate-kit/gate-kit.js links meta claims docs assets
