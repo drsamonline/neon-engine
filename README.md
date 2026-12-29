@@ -18,6 +18,12 @@
 [![License: PolyForm Noncommercial 1.0.0](https://img.shields.io/badge/License-PolyForm_Noncommercial_1.0.0-2dd4bf.svg)](LICENSE)
 [![No dependencies](https://img.shields.io/badge/dependencies-0-2dd4bf.svg)](#)
 [![Offline](https://img.shields.io/badge/offline-ready-2dd4bf.svg)](#)
+
+**The landing page carries the same counters as text and loads nothing from img.shields.io.** The five
+shields.io images that used to sit in `docs/index.html` were removed on 2026-12-29: an offline-first page
+that fetches its own badges from the network is not offline-first. The numbers live on the GitHub page of
+this repository, and this README (viewed on GitHub) is where the badges belong. The reasoning is in
+`docs/OFF-ORIGIN-BADGES.md`.
 [![three.js r160](https://img.shields.io/badge/three.js-r160-9a7cff.svg)](https://threejs.org)
 [![WebGL2](https://img.shields.io/badge/WebGL2-required-2dd4bf.svg)](#)
 

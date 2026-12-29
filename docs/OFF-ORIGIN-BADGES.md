@@ -30,3 +30,15 @@ claim badge-kit exists to prevent. The decision:
    records the decision instead of failing on it.
 
 Until one is chosen, `links` stays red on this repository. **A blocked red beats a false green.**
+
+
+## Decided, 2026-12-29 — moved to the README
+
+The five images are gone from `docs/index.html`. The page is the offline-first artifact and it was
+fetching its own badges from the network; the README, viewed on GitHub, is where a shields.io badge
+belongs, and the counters are stated there in words. `links` now checks 4 references and reports none
+missing.
+
+The numbers were never this repository's to keep fresh — stars, issues, last commit and the licence are
+GitHub's own figures, and a badge that cannot load (it had `onerror="this.style.display='none'"`) was
+showing nothing to a reader who was offline anyway.
