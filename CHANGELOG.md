@@ -3,6 +3,36 @@
 All notable changes to the Neon Engine and its games.
 Format: [Keep a Changelog](https://keepachangelog.com/). Versioning: [SemVer](https://semver.org/).
 
+## [1.26.7] — 2026-12-31
+
+> **Numbered 1.26.7.** A patch on 1.26.6: the first beat whose `at` is in a metric the
+> campaign does not accrue itself — SUPPLY RUN's cracked cache. `campaign.js` and
+> `tests/campaign.cjs`.
+
+### Changed — a beat that fires on a fed metric
+
+Every beat so far fired on progress the campaign counts or accrues itself (kills
+through `bump`, seconds through `update`). SUPPLY RUN (m2) is measured by `stashes`,
+which the campaign never counts: only the engine's `campaign.bump('stashes')` on a
+cracked cache feeds it.
+
+- **m2 SUPPLY RUN** — at 1 of 2 caches: "The cache was bait — they are on the van."
+  The phase is revised to `{ brief: 'The cache was bait — clear 12 on the way out.',
+  metric: 'kills', goal: 12 }`, progress resets to zero, and `kills` is fed by the same
+  engine. Time alone never fires it; a bump of any other metric never fires it.
+
+### Tested
+
+`tests/campaign.cjs` 178 → **190** assertions: the shipped swaps are pinned to three
+(LAST LIGHT 30 s → 12 kills, BREAKER a core → 20 kills, SUPPLY RUN one cache → 12
+kills), the plain-mission beat table is pinned to seven, and SUPPLY RUN is walked on
+the shipped chain — 30 s of time and 50 kills do not fire it, one fed `stashes` bump
+does and starts the swap from zero, the replaced metric no longer advances the phase,
+and 12 kills close it. Five mutations each red on their own case: the m2 beat removed
+(6), its `at` 1 → 2 (5), the metric-change reset removed (13), the swap goal 12 → 6
+(5), the swap metric unwired (8). Suite 335 → 347 passed, 0 failed; `check-docs`
+90/90, `check-links` and `check-meta` clean.
+
 ## [1.26.6] — 2026-12-29
 
 > **Numbered 1.26.6.** A patch on 1.26.5: every metric swap so far was on a set-piece

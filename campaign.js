@@ -81,6 +81,11 @@ export const MISSIONS = [
  * (`at === goal`). That is the one shape where the beat is what keeps the phase
  * open: beats are checked before the completion loop, and the reset to zero the
  * swap does leaves the phase at 0 of 20 rather than closed at 1 of 1.
+ *
+ * Since 1.26.7 a beat's `at` is in a FED metric — one the campaign does not
+ * accrue itself, only the engine's `campaign.bump()` feeds. SUPPLY RUN (m2) is
+ * measured by `stashes` (a cracked cache, `gamebase.js`), so its beat fires on
+ * the fed event and swaps to `kills`, which is fed too.
  */
 export const BEATS = {
   // ---- plain missions: one beat each, the same shape as a set-piece's ----
@@ -113,6 +118,14 @@ export const BEATS = {
     { phase: 0, at: 1, text: 'The core is down — and they are coming for the yard.',
       revise: { brief: 'The core is down — hold the yard, 20 down.', metric: 'kills', goal: 20 },
       spawn: 'brute' },
+  ],
+  // The first beat whose `at` is in a FED metric: the campaign never counts a
+  // stash itself, only the engine's `campaign.bump('stashes')` on a cracked
+  // cache feeds it. The cache was bait — the way out is a fight, and `kills` is
+  // fed by the same engine.
+  m2: [
+    { phase: 0, at: 1, text: 'The cache was bait — they are on the van.',
+      revise: { brief: 'The cache was bait — clear 12 on the way out.', metric: 'kills', goal: 12 } },
   ],
   // ---- the set-pieces ----
   m17: [
