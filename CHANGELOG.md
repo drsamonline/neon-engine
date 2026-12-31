@@ -3,6 +3,49 @@
 All notable changes to the Neon Engine and its games.
 Format: [Keep a Changelog](https://keepachangelog.com/). Versioning: [SemVer](https://semver.org/).
 
+## [1.26.8] — 2026-12-31
+
+> **Numbered 1.26.8.** A patch on 1.26.7: the eighteen-mission chain had no save at
+> all — a reload started the campaign again at mission 1, however far the player had
+> got. `campaign.js`, `gamebase.js`, `tests/campaign.cjs`.
+
+### Added — the chain's place is in the save
+
+`campaign.js` has always said "progress lives in the save" and the campaign never
+wrote one. `Campaign` now takes a `key` (the storage slot; no key, no save) and an
+optional `storage` (defaults to `localStorage` where there is one), and:
+
+- **`_save()`** writes the chain's **place** — `{ index, phase, done }` — on `start()`,
+  on a phase advance, on a mission complete and in `_finish()`. A phase's **count** is
+  not saved: kills and seconds are events of a run, and resuming with half of them
+  counted would credit them to an objective the player was not on. A resumed phase
+  starts at zero with its authored brief; the revision overlay and the fired beats
+  are per-run and stay that way.
+- **`load()`** answers the saved place or `null`. A missing slot, a slot that is not
+  JSON, an index outside the chain and a phase outside its mission all answer `null`,
+  so a save that cannot be read starts the chain at mission 1 instead of throwing in
+  the boot.
+- **`restore()`** puts `index`/`phase` back; a saved complete chain restores as
+  complete (`done`), so the boot does not start it again. `start(index, phase)` takes
+  the phase now — `_enter(phase)` clamps it — so one path still enters a mission.
+- **`gamebase.js`** passes the slot only when `cfg.persist` is on (`cfg.campaignKey`,
+  default `'ow-campaign'`), restores it at construction, and hands `start()` the
+  restored index and phase. No `persist`, no slot: nothing is written.
+
+### Tested
+
+`tests/campaign.cjs` 190 → **206** assertions: a campaign with no key writes nothing;
+`start()` saves; a mission in progress does not save its count; clearing mission 1
+saves mission 2; a new Campaign on the same storage restores mission 2 and resumes it
+with its count at zero; a set-piece phase advance is saved and resumes at that phase;
+a finished chain saves as complete and restores as complete without restarting; a
+corrupt save, an index past the chain and a phase past the mission are all ignored.
+Seven mutations each red on their own case: the mission-complete save removed (3),
+the phase-advance save removed (3), `restore()` forced false (TypeError), `start()`
+ignoring the phase (1), `start()` not saving (TypeError), the boot's `restore()`
+disabled (1), `done` written false (2). Suite 347 → **363** passed, 0 failed;
+`check-docs` 90/90, `check-links` and `check-meta` clean.
+
 ## [1.26.7] — 2026-12-31
 
 > **Numbered 1.26.7.** A patch on 1.26.6: the first beat whose `at` is in a metric the

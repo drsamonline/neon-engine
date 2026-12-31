@@ -71,7 +71,7 @@ const game = new GameBase(document.getElementById('game'), {
   vehicles: true,                 // drivable cars — F to get in
   ally: true,                     // a companion who follows and fights
   allyName: 'Rook',
-  campaign: true,                 // the 16-mission chain
+  campaign: true,                 // the 18-mission chain
   mode: 'arena',                  // 'arena' | 'bossrush' | 'defence' | 'extraction'
 
   objectiveMain: 'SURVIVE',

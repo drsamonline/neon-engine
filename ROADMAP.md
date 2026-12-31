@@ -56,14 +56,19 @@ What is done, what is planned, and what is deliberately out of scope.
 - **A beat that fires on a fed metric** — SUPPLY RUN (m2) counts a cracked cache, which
   only the engine's `campaign.bump('stashes')` feeds: at 1 of 2 the cache was bait and
   the phase becomes 12 kills, also fed (`campaign.js` → `BEATS`, `tests/campaign.cjs`)
+- **The chain's place is in the save** — `Campaign` writes `{ index, phase, done }` to
+  `cfg.campaignKey` when `persist` is on, so a reload resumes the mission it left
+  instead of mission 1; the phase's count is not saved (`campaign.js` → `load`,
+  `restore`, `tests/campaign.cjs`)
 
 ## Planned
 
 - Nothing is open at the moment — the last planned line (more beats on the shipped
   missions) shipped in 1.26.4, 1.26.5 used the one revision field no beat had passed
   (`revise.metric`, on LAST LIGHT's last phase), 1.26.6 put that swap on a plain
-  mission, BREAKER, where the beat fires on the goal it replaces, and 1.26.7 put a
-  beat on a fed metric, SUPPLY RUN's cracked cache.
+  mission, BREAKER, where the beat fires on the goal it replaces, 1.26.7 put a beat
+  on a fed metric, SUPPLY RUN's cracked cache, and 1.26.8 put the chain's place in
+  the save.
 
 ## Considered and rejected
 

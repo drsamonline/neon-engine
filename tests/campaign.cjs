@@ -832,6 +832,116 @@ async function main() {
     fed.index > M2 && fedEvents.length === 1,
     `index ${fed.index} (started at ${M2}), events ${fedEvents.length}`);
 
+  // ---- the save: the chain's place survives a reload (1.26.8) -----------
+  // The chain is eighteen missions long and the campaign had no save at all:
+  // every reload started at mission 1. What is saved is the PLACE (index,
+  // phase, done) and not a phase's count, because a count is events of a run.
+  const mkStorage = () => {
+    const m = new Map();
+    return {
+      getItem: (k) => (m.has(k) ? m.get(k) : null),
+      setItem: (k, v) => { m.set(k, String(v)); },
+      removeItem: (k) => { m.delete(k); },
+    };
+  };
+  // One phase cleared the way play clears it: feed the live metric, then a frame.
+  const clearPhase = async (c, guard = 12) => {
+    for (let i = 0; i < guard; i++) {
+      const live = c.currentPhase;
+      if (!live || c.done) return;
+      const need = Math.max(0, live.goal - c.progress);
+      if (timeMetrics.has(live.metric)) c.update(need);
+      else { c.bump(live.metric, need); c.update(0); }
+      await flush();
+    }
+  };
+
+  const slot = (st, k) => { try { return JSON.parse(st.getItem(k)) || {}; } catch (_) { return {}; } };
+
+  const noKey = new Campaign({ stepDelay: 0 });
+  noKey.start();
+  ok('a campaign with no key offers no saved place', noKey.load() === null && noKey._save() === false,
+    'a Campaign with no key must not read or write a save');
+
+  const store = mkStorage();
+  const hudLines = [];
+  const saveHud = { banner() {}, setObjective(a, b) { hudLines.push([a, b]); }, notify() {} };
+  const first = new Campaign({ stepDelay: 0, key: 'ow-campaign', storage: store, hud: saveHud });
+  first.start();
+  ok('start() writes the place to the save', slot(store, 'ow-campaign').index === 0);
+  first.bump(MISSIONS[0].metric, 3);
+  first.update(0);
+  ok('a mission in progress does not save its count',
+    slot(store, 'ow-campaign').index === 0
+      && slot(store, 'ow-campaign').progress === undefined,
+    `save is ${store.getItem('ow-campaign')}`);
+  first.bump(MISSIONS[0].metric, MISSIONS[0].goal);
+  first.update(0);
+  await flush();
+  ok('clearing mission 1 saves mission 2 as the place',
+    first.index === 1 && slot(store, 'ow-campaign').index === 1,
+    `index ${first.index}, save ${store.getItem('ow-campaign')}`);
+
+  const second = new Campaign({ stepDelay: 0, key: 'ow-campaign', storage: store, hud: saveHud });
+  ok('a new campaign restores the saved place', second.restore() === true && second.index === 1,
+    `restore ${second.restore()}, index ${second.index}`);
+  second.start(second.index, second.phase);
+  ok('the resumed run starts on mission 2, not mission 1',
+    second.active && second.index === 1 && second.current.id === MISSIONS[1].id && second.progress === 0,
+    `index ${second.index}, progress ${second.progress}`);
+  ok('the resumed run says which mission it is on',
+    hudLines.some(([a]) => a.startsWith('MISSION 2/')), JSON.stringify(hudLines.slice(-2)));
+
+  // a phase inside a set-piece is saved too, and resumes at that phase
+  const spIdx2 = MISSIONS.findIndex((m) => Array.isArray(m.phases) && m.phases.length > 1);
+  const spM2 = MISSIONS[spIdx2];
+  const spStore = mkStorage();
+  const spA = new Campaign({ stepDelay: 0, key: 'k', storage: spStore });
+  spA.start(spIdx2);
+  for (let guard = 0; guard < 6 && spA.phase === 0; guard++) await clearPhase(spA, 1);
+  ok('a set-piece phase advance is saved',
+    spA.phase === 1 && slot(spStore, 'k').phase === 1,
+    `phase ${spA.phase}, save ${spStore.getItem('k')}`);
+  const spB = new Campaign({ stepDelay: 0, key: 'k', storage: spStore });
+  ok('the set-piece resumes on the phase it left',
+    spB.restore() === true && spB.index === spIdx2 && spB.phase === 1);
+  spB.start(spB.index, spB.phase);
+  ok('the resumed set-piece is on phase 2 with its count at zero',
+    spB.phase === 1 && spB.progress === 0
+      && spB.currentPhase.metric === phasesOf(spM2)[1].metric,
+    `phase ${spB.phase}, progress ${spB.progress}`);
+
+  // a complete chain stays complete across a reload
+  const doneStore = mkStorage();
+  const dA = new Campaign({ stepDelay: 0, key: 'done', storage: doneStore });
+  dA.start(MISSIONS.length - 1);
+  for (let guard = 0; guard < 12 && !dA.done; guard++) await clearPhase(dA, 1);
+  ok('finishing the chain saves it as complete',
+    dA.done === true && slot(doneStore, 'done').done === true,
+    `done ${dA.done}, save ${doneStore.getItem('done')}`);
+  const dB = new Campaign({ stepDelay: 0, key: 'done', storage: doneStore });
+  ok('a completed chain restores as complete and is not restarted',
+    dB.restore() === true && dB.done === true && dB.active === false,
+    `done ${dB.done}, active ${dB.active}`);
+
+  // a save that cannot be read is not a place to start from
+  const badStore = mkStorage();
+  const badC = new Campaign({ stepDelay: 0, key: 'bad', storage: badStore });
+  badStore.setItem('bad', '{ not json');
+  ok('a corrupt save is ignored, not thrown', badC.restore() === false && badC.index === 0);
+  badStore.setItem('bad', JSON.stringify({ index: 99, phase: 0, done: false }));
+  ok('an index past the chain is ignored', badC.restore() === false && badC.index === 0);
+  badStore.setItem('bad', JSON.stringify({ index: 0, phase: 5, done: false }));
+  ok('a phase past the mission is ignored', badC.restore() === false && badC.index === 0);
+
+  // the boot is what wires it: the slot only when persist is on, and start()
+  // is handed the restored place
+  ok('the boot gives the campaign a save slot only when persist is on, and restores it',
+    /key:\s*this\.cfg\.persist\s*\?/.test(baseText)
+      && /if \(this\.cfg\.persist\) this\.campaign\.restore\(\)/.test(baseText)
+      && /this\.campaign\.start\(this\.campaign\.index, this\.campaign\.phase\)/.test(baseText),
+    'gamebase.js no longer passes the slot, restores it, or hands the place to start()');
+
   // ---- report -----------------------------------------------------------
   if (failures.length) {
     console.error('campaign test FAILED — ' + failures.length + ' failing, ' + pass + ' passing');

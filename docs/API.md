@@ -54,6 +54,7 @@ config table — most games are a config object and a `GameBase`.
 | --- | --- | --- |
 | `mode` | `undefined` | `'arena'`, `'bossrush'`, `'defence'` or `'extraction'`. |
 | `campaign` | `false` | Run the 18-mission scripted chain. |
+| `campaignKey` | `'ow-campaign'` | Save slot for the chain's place, used only when `persist` is on. |
 | `ally` | `false` | Spawn a companion who follows and fights. |
 | `allyName` | `'Rook'` | The companion's name. |
 | `vehicles` | `undefined` | Set `false` to disable drivable cars. |
@@ -197,8 +198,16 @@ Installs: `bed` (double regen) · `stash` · `turret` · `forge` (scrap over tim
 ### `campaign.js`
 `MISSIONS` (18) · `BEATS` · `phasesOf(mission)` · `spawnBeatEnemy(event, director, pos)` · `new Campaign(hooks)`
 
-`start(index)` · `bump(metric, n)` · `update(dt)` · `revisePhase(patch)` ·
-`current` · `currentPhase` · `index` · `phase` · `done`
+`start(index, phase)` · `bump(metric, n)` · `update(dt)` · `revisePhase(patch)` ·
+`load()` · `restore()` · `current` · `currentPhase` · `index` · `phase` · `done`
+
+The chain's **place** — `{ index, phase, done }` — is saved to `hooks.key` in
+`hooks.storage` (default `localStorage`) when a key is given; `GameBase` passes
+`cfg.campaignKey` only when `cfg.persist` is on. A phase's count is not saved: kills
+and seconds are events of a run, so a resumed phase starts at zero with its authored
+brief. `load()` answers the saved place or `null` (a corrupt or out-of-range save is
+`null`, not an error); `restore()` puts it back, and a saved complete chain restores
+as `done` so the boot does not start it again.
 
 A mission is one metric and one goal, **or** a `phases` array — an ordered list of
 `{ brief, metric, goal }` — for an authored set-piece (missions 17 and 18). A phase

@@ -207,6 +207,12 @@ export class Campaign {
     // Beats already fired this run, keyed `index:phase:beat`. `start()` clears it,
     // so a restart replays the beat instead of inheriting a spent one.
     this._fired = new Set();
+    // The save (1.26.8). `key` is the storage slot; no key, no save. `storage`
+    // is injectable so a test does not need a browser, and defaults to
+    // localStorage where there is one.
+    this.key = hooks.key || null;
+    this.storage = hooks.storage !== undefined ? hooks.storage
+      : (typeof localStorage !== 'undefined' ? localStorage : null);
   }
 
   get current() { return this.missions[this.index] || null; }
@@ -225,13 +231,14 @@ export class Campaign {
   /* One live phase, one overlay entry. */
   _phaseKey() { return `${this.index}:${this.phase}`; }
 
-  start(index = 0) {
+  start(index = 0, phase = 0) {
     this._clearPending();
     this._revised.clear();
     this._fired.clear();
     this.index = Math.max(0, Math.min(this.missions.length - 1, index));
     this.active = true; this.done = false;
-    this._enter();
+    this._enter(phase);
+    this._save();
   }
 
   /* A pending hand-off belongs to the run that scheduled it. Restarting the
@@ -248,10 +255,12 @@ export class Campaign {
     return phases.length > 1 ? `${head} · PHASE ${this.phase + 1}/${phases.length}` : head;
   }
 
-  _enter() {
+  _enter(phase = 0) {
     const m = this.current;
     if (!m) { this._finish(); return; }
-    this.progress = 0; this.timer = 0; this.phase = 0;
+    const phases = phasesOf(m);
+    this.phase = Math.max(0, Math.min(phases.length - 1, phase));
+    this.progress = 0; this.timer = 0;
     if (this.hud) {
       this.hud.banner(m.title, m.brief);
       this.hud.setObjective(this._label(m), this.currentPhase.brief);
@@ -294,6 +303,7 @@ export class Campaign {
         const overflow = this.progress - p.goal;
         const closedMetric = p.metric;
         this.phase++;
+        this._save();
         p = this.currentPhase;
         this.progress = p.metric === closedMetric ? Math.max(0, overflow) : 0;
         if (this.hud) {
@@ -309,6 +319,7 @@ export class Campaign {
       if (this.hud) this.hud.banner('MISSION COMPLETE', `+${m.reward} coins`);
       if (this.music) this.music.sting('win');
       this.index++;
+      this._save();
       if (this.index >= this.missions.length) { this._finish(); return; }
       this._clearPending();
       this._pending = setTimeout(() => {
@@ -405,9 +416,72 @@ export class Campaign {
     return true;
   }
 
+  /* ---- the save (1.26.8) ------------------------------------------------
+     What is saved is the chain's PLACE — `index`, `phase` and whether the
+     chain is complete — and not a phase's count. The counts are events of a
+     run (kills, seconds); resuming with half of them counted would credit
+     events to an objective the player was not on when they happened, and the
+     live revision overlay and the fired beats are per-run for the same reason.
+     A resumed phase starts at zero with its authored brief. */
+  _save() {
+    if (!this.key || !this.storage) return false;
+    try {
+      this.storage.setItem(this.key, JSON.stringify({
+        index: this.done ? this.missions.length : this.index,
+        phase: this.done ? 0 : this.phase,
+        done: !!this.done,
+      }));
+      return true;
+    } catch (_) { return false; }
+  }
+
+  /**
+   * The place in the chain a previous run saved, or null.
+   *
+   * `{ index, phase, done }`. A missing slot, a slot that is not JSON, an
+   * index outside the chain and a phase outside its mission all answer null:
+   * a save that cannot be read is not a place to start from, so the chain
+   * starts at mission 1 rather than throwing in the boot.
+   */
+  load() {
+    if (!this.key || !this.storage) return null;
+    try {
+      const d = JSON.parse(this.storage.getItem(this.key) || 'null');
+      if (!d || typeof d !== 'object') return null;
+      if (d.done === true) return { index: this.missions.length, phase: 0, done: true };
+      const index = Number.isInteger(d.index) ? d.index : -1;
+      const phase = Number.isInteger(d.phase) ? d.phase : 0;
+      if (index < 0 || index >= this.missions.length) return null;
+      if (phase < 0 || phase >= phasesOf(this.missions[index]).length) return null;
+      return { index, phase, done: false };
+    } catch (_) { return null; }
+  }
+
+  /**
+   * Pick the chain up where the save left it. Returns true when there was a
+   * save to read. `start()` still does the starting — it is handed `index` and
+   * `phase` — so the boot keeps one path into a mission. A saved complete
+   * chain restores as complete (`done`), which is why the boot does not start
+   * it again.
+   */
+  restore() {
+    const d = this.load();
+    if (!d) return false;
+    this.index = d.index;
+    this.phase = d.phase;
+    if (d.done) {
+      this.done = true; this.active = false;
+      if (this.hud) this.hud.setObjective('CAMPAIGN COMPLETE', 'free roam');
+      return true;
+    }
+    this.done = false;
+    return true;
+  }
+
   _finish() {
     this._clearPending();
     this.done = true; this.active = false;
+    this._save();
     if (this.hud) { this.hud.banner('CAMPAIGN COMPLETE', 'you cleared every mission'); this.hud.setObjective('CAMPAIGN COMPLETE', 'free roam'); }
     if (this.music) this.music.sting('win');
   }

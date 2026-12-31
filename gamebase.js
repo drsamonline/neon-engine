@@ -237,7 +237,11 @@ export class GameBase {
         onReward: (c) => { this.progression.addCoins(c); this.meta.add('coins', c); },
         // A beat can change the world, not only speak (1.26.3): one that names an
         // enemy type spawns it at the player, through the director.
-        onBeat: (e) => spawnBeatEnemy(e, this.director, this.player.pos.clone()) });
+        onBeat: (e) => spawnBeatEnemy(e, this.director, this.player.pos.clone()),
+        // The chain's place is in the save (1.26.8), beside the progression it
+        // shares `persist` with. No persist, no slot: nothing is written.
+        key: this.cfg.persist ? (this.cfg.campaignKey || 'ow-campaign') : null });
+      if (this.cfg.persist) this.campaign.restore();
     }
     this._initExtras();
     this._bindUI();
@@ -466,7 +470,11 @@ export class GameBase {
     this._baseBuffs();
     this.audio.resume();
     if (this.music) this.music.start('calm');
-    if (this.campaign && !this.campaign.active && !this.campaign.done) this.campaign.start();
+    if (this.campaign && !this.campaign.active && !this.campaign.done) {
+      // The saved place, not mission 1: `restore()` has already put the index
+      // and the phase here, and a fresh chain has them at 0/0.
+      this.campaign.start(this.campaign.index, this.campaign.phase);
+    }
   }
 
   pause() {
