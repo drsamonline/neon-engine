@@ -219,5 +219,5 @@ this section states:
 
 ```
 node test-node.js
-347 passed, 0 failed
+363 passed, 0 failed
 ```
