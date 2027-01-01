@@ -86,6 +86,10 @@ export const MISSIONS = [
  * accrue itself, only the engine's `campaign.bump()` feeds. SUPPLY RUN (m2) is
  * measured by `stashes` (a cracked cache, `gamebase.js`), so its beat fires on
  * the fed event and swaps to `kills`, which is fed too.
+ *
+ * Since 1.26.9 the other two fed metrics carry the same beat: SPEND IT WELL (m5,
+ * `upgrades` — a safe-house purchase) and FIELD WORK (m10, `crafts` — a bench
+ * craft). Neither is counted by the campaign; both swap to `kills`.
  */
 export const BEATS = {
   // ---- plain missions: one beat each, the same shape as a set-piece's ----
@@ -126,6 +130,18 @@ export const BEATS = {
   m2: [
     { phase: 0, at: 1, text: 'The cache was bait — they are on the van.',
       revise: { brief: 'The cache was bait — clear 12 on the way out.', metric: 'kills', goal: 12 } },
+  ],
+  // The other two FED metrics (1.26.9): `upgrades` is a safe-house purchase and
+  // `crafts` is a bench craft — the campaign counts neither, only the engine's
+  // `campaign.bump()` feeds them. Same shape as SUPPLY RUN: the beat fires on the
+  // fed event and swaps to `kills`, which that same engine feeds.
+  m5: [
+    { phase: 0, at: 1, text: 'The first upgrade is in — and they have found the safe house.',
+      revise: { brief: 'They found the safe house — clear 12 on the way out.', metric: 'kills', goal: 12 } },
+  ],
+  m10: [
+    { phase: 0, at: 2, text: 'The workbench is loud — they are at the door.',
+      revise: { brief: 'The workbench is loud — clear 14 at the door.', metric: 'kills', goal: 14 } },
   ],
   // ---- the set-pieces ----
   m17: [

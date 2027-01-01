@@ -239,14 +239,17 @@ when the beat names none), says its `text`
 through `hud.notify` when there is one, and files `revise` through `revisePhase`.
 `hooks.beats` overrides the table the way `hooks.missions` overrides the chain. Shipped:
 m17 raises its first phase to 20 kills at 10 and spawns a brute; m18 swaps its last phase from
-seconds to 12 kills at 30 s (`revise.metric` — progress starts from zero); and seven plain
+seconds to 12 kills at 30 s (`revise.metric` — progress starts from zero); and nine plain
 missions carry a beat — m3 (12 kills → 26, a runner), m4 (6 headshots → 14), m7 (150 s → 360 s),
-m13 (first of 2 waves → 3), m16 (60 kills → 120, a brute), m2 (1 of 2 caches → 12 kills).
+m13 (first of 2 waves → 3), m16 (60 kills → 120, a brute), m2 (1 of 2 caches → 12 kills),
+m5 (1 of 3 upgrades → 12 kills), m10 (2 of 3 crafts → 14 kills).
 BREAKER (m9) is a plain
 mission whose beat fires ON the goal it replaces: at its one core the phase becomes 20 kills
-(`revise.metric`, progress from zero) and a brute is put in. SUPPLY RUN (m2) is the first beat
-whose `at` is in a FED metric — `stashes` is only ever `campaign.bump('stashes')` from a cracked
-cache — and it swaps to `kills`, which is fed too. A beat's `revise.goal` must be
+(`revise.metric`, progress from zero) and a brute is put in. Three beats have their `at` in a
+FED metric — one the campaign never counts, only the engine's `campaign.bump()` feeds:
+SUPPLY RUN (m2, `stashes` — a cracked cache), SPEND IT WELL (m5, `upgrades` — a safe-house
+purchase) and FIELD WORK (m10, `crafts` — a bench craft). Each swaps to `kills`, which is fed
+too. A beat's `revise.goal` must be
 greater than its `at` when the revision keeps the metric, or the phase closes as it fires; a
 revision that changes the metric is kept open by the reset to zero instead, and may fire at
 `at <= goal` — `at === goal` is the one shape where the beat is what stops the close.

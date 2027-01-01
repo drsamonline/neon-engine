@@ -3,6 +3,39 @@
 All notable changes to the Neon Engine and its games.
 Format: [Keep a Changelog](https://keepachangelog.com/). Versioning: [SemVer](https://semver.org/).
 
+## [1.26.9] — 2027-01-02
+
+> **Numbered 1.26.9.** A patch on 1.26.8: the other two FED metrics — SPEND IT WELL
+> (`upgrades`) and FIELD WORK (`crafts`) — carry the same beat SUPPLY RUN has.
+> `campaign.js`, `tests/campaign.cjs`.
+
+### Added — the other two fed metrics carry a beat
+
+1.26.7 put a beat on a metric the campaign never counts (`stashes`). Two more
+missions are measured that way and had no beat:
+
+- **m5 SPEND IT WELL** (`upgrades`, goal 3): at the first safe-house purchase the
+  phase becomes `{ brief: 'They found the safe house — clear 12 on the way out.',
+  metric: 'kills', goal: 12 }`, progress from zero.
+- **m10 FIELD WORK** (`crafts`, goal 3): at the second craft the phase becomes
+  `{ brief: 'The workbench is loud — clear 14 at the door.', metric: 'kills', goal: 14 }`,
+  progress from zero.
+
+Both `upgrades` and `crafts` are only ever `campaign.bump()` from the engine
+(`gamebase.js`), and both swap to `kills`, which the same engine feeds. No engine
+code changed.
+
+### Tested
+
+`tests/campaign.cjs` 206 → **227** assertions: the fed-beat table is pinned to the
+three swaps and their goals; each is walked on the shipped chain — 30 s of time and
+50 kills do not fire it, a bump of another metric does not fire it, the fed bump
+does and starts the swap from zero, the replaced metric no longer advances the
+phase, and the swapped metric closes it. Five mutations each red on their own case
+(m5 beat removed 6, m10 `at` 2 → 3 5, m10 goal 14 → 6 4, m5 swap metric dropped 5,
+the reset on a metric change removed 19). Suite 363 → **384** passed, 0 failed;
+`check-docs` 90/90, `check-links` and `check-meta` clean.
+
 ## [1.26.8] — 2026-12-31
 
 > **Numbered 1.26.8.** A patch on 1.26.7: the eighteen-mission chain had no save at

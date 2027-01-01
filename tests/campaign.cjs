@@ -556,14 +556,18 @@ async function main() {
     beatRows.every(({ id, b }) => b.revise === undefined || b.revise.metric === undefined
       || (revisesMetric(id, b) && MISSION_METRICS.includes(b.revise.metric))),
     `a beat revising to the phase's own metric does nothing; one revising to an unwired metric dead-ends: ${beatRows.filter(({ id, b }) => b.revise && b.revise.metric !== undefined && !(revisesMetric(id, b) && MISSION_METRICS.includes(b.revise.metric))).map(({ id }) => id).join(', ')}`);
-  ok('the shipped metric swaps are LAST LIGHT\'s last phase, 30 s -> 12 kills, BREAKER\'s one phase, a core -> 20 kills, and SUPPLY RUN\'s one cache -> 12 kills',
-    metricSwaps.length === 3
+  ok('the shipped metric swaps are LAST LIGHT\'s last phase, 30 s -> 12 kills, BREAKER\'s one phase, a core -> 20 kills, and the three fed-metric swaps SUPPLY RUN (one cache -> 12 kills), SPEND IT WELL (one upgrade -> 12 kills) and FIELD WORK (two crafts -> 14 kills)',
+    metricSwaps.length === 5
       && metricSwaps.some(({ id, b }) => id === 'm18' && b.phase === 2 && b.at === 30
         && b.revise.metric === 'kills' && b.revise.goal === 12)
       && metricSwaps.some(({ id, b }) => id === 'm9' && b.phase === 0 && b.at === 1
         && b.revise.metric === 'kills' && b.revise.goal === 20)
       && metricSwaps.some(({ id, b }) => id === 'm2' && b.phase === 0 && b.at === 1
-        && b.revise.metric === 'kills' && b.revise.goal === 12),
+        && b.revise.metric === 'kills' && b.revise.goal === 12)
+      && metricSwaps.some(({ id, b }) => id === 'm5' && b.phase === 0 && b.at === 1
+        && b.revise.metric === 'kills' && b.revise.goal === 12)
+      && metricSwaps.some(({ id, b }) => id === 'm10' && b.phase === 0 && b.at === 2
+        && b.revise.metric === 'kills' && b.revise.goal === 14),
     JSON.stringify(metricSwaps.map(({ id, b }) => ({ id, at: b.at, revise: b.revise }))));
 
   // ---- a beat that changes the world (1.26.3) -----------------------------
@@ -674,8 +678,10 @@ async function main() {
     m16: { at: 60, goal: 120, spawn: 'brute', text: 'They are sending everything they have.' },
     m9: { at: 1, goal: 20, spawn: 'brute', text: 'The core is down — and they are coming for the yard.' },
     m2: { at: 1, goal: 12, spawn: null, text: 'The cache was bait — they are on the van.' },
+    m5: { at: 1, goal: 12, spawn: null, text: 'The first upgrade is in — and they have found the safe house.' },
+    m10: { at: 2, goal: 14, spawn: null, text: 'The workbench is loud — they are at the door.' },
   };
-  ok('the plain-mission beats are the seven this release ships, with the goals they revise to',
+  ok('the plain-mission beats are the nine this release ships, with the goals they revise to',
     plainBeatIds.slice().sort().join(',') === Object.keys(expectedPlain).sort().join(',')
       && plainBeatIds.every((id) => {
         const b = BEATS[id][0];
@@ -786,51 +792,72 @@ async function main() {
     noBeat.done === true && noBeat.progress === 1,
     `done ${noBeat.done} at ${noBeat.progress} cores`);
 
-  // ---- a beat whose `at` is in a FED metric (1.26.7) ---------------------
+  // ---- a beat whose `at` is in a FED metric (1.26.7, three of them since 1.26.9) ----
   // Every beat before this one fired on progress the campaign accrues or counts
   // itself (kills through bump, seconds through update). SUPPLY RUN (m2) is
   // measured by `stashes` — a cracked cache, which the campaign never counts:
-  // only the engine's `campaign.bump('stashes')` feeds it. Its beat fires on
-  // that fed event and swaps to `kills`, which the engine feeds too.
-  const m2Beat = BEATS.m2 && BEATS.m2[0];
-  ok('the shipped beat on a fed metric is SUPPLY RUN\'s: one cracked cache, then 12 kills',
-    !!m2Beat && m2Beat.phase === 0 && m2Beat.at === 1
-      && m2Beat.text === 'The cache was bait — they are on the van.'
-      && !!m2Beat.revise && m2Beat.revise.metric === 'kills' && m2Beat.revise.goal === 12
-      && m2Beat.revise.brief === 'The cache was bait — clear 12 on the way out.',
-    JSON.stringify(m2Beat));
-  ok('the metric the fed beat fires on and the metric it swaps to are both fed by the engine',
-    feedText.includes("campaign.bump('stashes')") && feedText.includes("campaign.bump('kills')")
-      && !timeMetrics.has('stashes') && !timeMetrics.has('kills'),
+  // only the engine's `campaign.bump('stashes')` feeds it. SPEND IT WELL (m5,
+  // `upgrades` — a safe-house purchase) and FIELD WORK (m10, `crafts` — a bench
+  // craft) are the same shape, and all three swap to `kills`, which the engine
+  // feeds too.
+  const fedBeats = [
+    { id: 'm2', at: 1, goal: 12, text: 'The cache was bait — they are on the van.',
+      brief: 'The cache was bait — clear 12 on the way out.' },
+    { id: 'm5', at: 1, goal: 12, text: 'The first upgrade is in — and they have found the safe house.',
+      brief: 'They found the safe house — clear 12 on the way out.' },
+    { id: 'm10', at: 2, goal: 14, text: 'The workbench is loud — they are at the door.',
+      brief: 'The workbench is loud — clear 14 at the door.' },
+  ];
+  ok('the shipped beats on a fed metric are SUPPLY RUN\'s one cache, SPEND IT WELL\'s one upgrade and FIELD WORK\'s two crafts, each then kills',
+    fedBeats.every(({ id, at, goal, text, brief }) => {
+      const b = BEATS[id] && BEATS[id][0];
+      const m = MISSIONS.find((x) => x.id === id);
+      return !!b && !!m && m.metric !== 'kills' && b.phase === 0 && b.at === at
+        && b.text === text && !!b.revise && b.revise.metric === 'kills'
+        && b.revise.goal === goal && b.revise.brief === brief;
+    }),
+    JSON.stringify(fedBeats.map(({ id }) => BEATS[id] && BEATS[id][0])));
+  ok('the metric each fed beat fires on, and the metric it swaps to, are both fed by the engine',
+    ['stashes', 'upgrades', 'crafts', 'kills'].every((mt) => feedText.includes(`campaign.bump('${mt}')`))
+      && ['stashes', 'upgrades', 'crafts', 'kills'].every((mt) => !timeMetrics.has(mt)),
     'a beat whose `at` or swap target is not fed by the engine can never fire or never close');
 
-  const M2 = MISSIONS.indexOf(MISSIONS.find((m) => m.id === 'm2'));
-  const fedHud = { banner() {}, setObjective() {}, notify() {} };
-  const fedEvents = [];
-  const fed = new Campaign({ stepDelay: 0, hud: fedHud, onBeat: (e) => fedEvents.push(e) });
-  fed.start(M2);
-  fed.update(30);
-  ok('time alone never fires the beat on a fed metric', fedEvents.length === 0 && fed.progress === 0,
-    `fired ${fedEvents.length}, progress ${fed.progress} after 30 s`);
-  fed.bump('kills', 50); fed.update(0);
-  ok('a bump of another metric never fires the fed beat',
-    fedEvents.length === 0 && fed.progress === 0 && !fed.done,
-    `fired ${fedEvents.length}, progress ${fed.progress} on kills`);
-  fed.bump('stashes', 1); fed.update(0);
-  ok('the engine\'s one fed bump fires the beat, and the swap starts from zero',
-    fedEvents.length === 1 && fedEvents[0].mission.id === 'm2'
-      && fed.phase === 0 && fed.index === M2 && !fed.done && fed.progress === 0
-      && fed.currentPhase.metric === 'kills' && fed.currentPhase.goal === 12,
-    `fired ${fedEvents.length}, phase ${fed.phase}, index ${fed.index}, done ${fed.done}, ` +
-      `progress ${fed.progress}, metric ${fed.currentPhase && fed.currentPhase.metric}`);
-  fed.bump('stashes', 5); fed.update(0);
-  ok('the metric the fed beat replaced no longer advances the swapped phase',
-    fed.progress === 0 && !fed.done && fedEvents.length === 1,
-    `progress ${fed.progress} on stashes, done ${fed.done}, events ${fedEvents.length}`);
-  fed.bump('kills', 12); fed.update(0);
-  ok('the fed metric the beat swapped to is what closes the phase',
-    fed.index > M2 && fedEvents.length === 1,
-    `index ${fed.index} (started at ${M2}), events ${fedEvents.length}`);
+  for (const fb of fedBeats) {
+    const mi = MISSIONS.indexOf(MISSIONS.find((m) => m.id === fb.id));
+    const hud = { banner() {}, setObjective() {}, notify() {} };
+    const events = [];
+    const fed = new Campaign({ stepDelay: 0, hud, onBeat: (e) => events.push(e) });
+    fed.start(mi);
+    fed.update(30);
+    ok(`${fb.id}: time alone never fires the beat on a fed metric`, events.length === 0 && fed.progress === 0,
+      `fired ${events.length}, progress ${fed.progress} after 30 s`);
+    fed.bump('kills', 50); fed.update(0);
+    ok(`${fb.id}: a bump of another metric never fires the fed beat`,
+      events.length === 0 && fed.progress === 0 && !fed.done,
+      `fired ${events.length}, progress ${fed.progress} on kills`);
+    if (fb.at > 1) {
+      fed.bump(fb.id === 'm10' ? 'crafts' : fb.id === 'm5' ? 'upgrades' : 'stashes', fb.at - 1); fed.update(0);
+      ok(`${fb.id}: the fed metric one short of the beat fires nothing`,
+        events.length === 0 && fed.progress === fb.at - 1 && fed.index === mi && !fed.done,
+        `fired ${events.length}, progress ${fed.progress} at ${fb.at - 1}`);
+    }
+    fed.bump(fb.id === 'm10' ? 'crafts' : fb.id === 'm5' ? 'upgrades' : 'stashes', 1); fed.update(0);
+    ok(`${fb.id}: the engine's fed bump fires the beat, and the swap starts from zero`,
+      events.length === 1 && events[0].mission.id === fb.id
+        && fed.phase === 0 && fed.index === mi && !fed.done && fed.progress === 0
+        && fed.currentPhase.metric === 'kills' && fed.currentPhase.goal === fb.goal
+        && fed.currentPhase.brief === fb.brief,
+      `fired ${events.length}, phase ${fed.phase}, index ${fed.index}, done ${fed.done}, ` +
+        `progress ${fed.progress}, metric ${fed.currentPhase && fed.currentPhase.metric}`);
+    fed.bump(fb.id === 'm10' ? 'crafts' : fb.id === 'm5' ? 'upgrades' : 'stashes', 5); fed.update(0);
+    ok(`${fb.id}: the metric the fed beat replaced no longer advances the swapped phase`,
+      fed.progress === 0 && !fed.done && events.length === 1,
+      `progress ${fed.progress} on the replaced metric, done ${fed.done}, events ${events.length}`);
+    fed.bump('kills', fb.goal); fed.update(0);
+    ok(`${fb.id}: the fed metric the beat swapped to is what closes the phase`,
+      fed.index > mi && events.length === 1,
+      `index ${fed.index} (started at ${mi}), events ${events.length}`);
+  }
 
   // ---- the save: the chain's place survives a reload (1.26.8) -----------
   // The chain is eighteen missions long and the campaign had no save at all:
