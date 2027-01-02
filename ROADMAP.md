@@ -59,6 +59,9 @@ What is done, what is planned, and what is deliberately out of scope.
 - **The other two fed metrics carry a beat** — SPEND IT WELL (m5) fires on the first
   safe-house `upgrades` bump and FIELD WORK (m10) on the second `crafts` bump; both
   swap to `kills`, which the engine feeds (`campaign.js` → `BEATS`, `tests/campaign.cjs`)
+- **A beat on CLEAN SWEEP** — m14's 30 headshots are 15 headshots at the beat, which
+  raises the goal to 36 and keeps what was landed: the same metric as HEADHUNTER's
+  beat, with room before the goal (`campaign.js` → `BEATS`, `tests/campaign.cjs`)
 - **The chain's place is in the save** — `Campaign` writes `{ index, phase, done }` to
   `cfg.campaignKey` when `persist` is on, so a reload resumes the mission it left
   instead of mission 1; the phase's count is not saved (`campaign.js` → `load`,
@@ -71,8 +74,8 @@ What is done, what is planned, and what is deliberately out of scope.
   (`revise.metric`, on LAST LIGHT's last phase), 1.26.6 put that swap on a plain
   mission, BREAKER, where the beat fires on the goal it replaces, 1.26.7 put a beat
   on a fed metric, SUPPLY RUN's cracked cache, 1.26.8 put the chain's place in
-  the save, and 1.26.9 gave the other two fed metrics, `upgrades` and `crafts`,
-  the same beat.
+  the save, 1.26.9 gave the other two fed metrics, `upgrades` and `crafts`,
+  the same beat, and 1.26.10 gave CLEAN SWEEP a beat of its own.
 
 ## Considered and rejected
 

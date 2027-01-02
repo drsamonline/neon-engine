@@ -680,8 +680,9 @@ async function main() {
     m2: { at: 1, goal: 12, spawn: null, text: 'The cache was bait — they are on the van.' },
     m5: { at: 1, goal: 12, spawn: null, text: 'The first upgrade is in — and they have found the safe house.' },
     m10: { at: 2, goal: 14, spawn: null, text: 'The workbench is loud — they are at the door.' },
+    m14: { at: 15, goal: 36, spawn: null, text: 'Half of them are down — the rest are not stopping.' },
   };
-  ok('the plain-mission beats are the nine this release ships, with the goals they revise to',
+  ok('the plain-mission beats are the ten this release ships, with the goals they revise to',
     plainBeatIds.slice().sort().join(',') === Object.keys(expectedPlain).sort().join(',')
       && plainBeatIds.every((id) => {
         const b = BEATS[id][0];
@@ -858,6 +859,48 @@ async function main() {
       fed.index > mi && events.length === 1,
       `index ${fed.index} (started at ${mi}), events ${events.length}`);
   }
+
+  // ---- a beat on CLEAN SWEEP (1.26.10) ----------------------------------
+  // m14 is measured by the same metric as HEADHUNTER (m4) — `headshots`, which
+  // the campaign feeds itself — but with room before its goal (30), so its beat
+  // fires at 15 and RAISES the goal to 36 instead of swapping the metric. The
+  // walk below drives the SHIPPED mission, not a synthetic one.
+  const m14i = MISSIONS.findIndex((m) => m.id === 'm14');
+  const m14b = BEATS.m14 && BEATS.m14[0];
+  ok('CLEAN SWEEP carries a beat at 15 of its 30 headshots, raising the goal to 36',
+    !!m14b && m14b.phase === 0 && m14b.at === 15
+      && !!m14b.revise && m14b.revise.goal === 36 && m14b.revise.metric === undefined,
+    `BEATS.m14 is ${JSON.stringify(m14b)}`);
+  const walkEvents = [];
+  const walkHeard = [];
+  const walk = new Campaign({
+    stepDelay: 0,
+    hud: { banner() {}, setObjective() {}, notify: (t) => walkHeard.push(t) },
+    onBeat: (e) => walkEvents.push(e),
+  });
+  walk.start(m14i);
+  walk.bump('headshots', 14); walk.update(0);
+  ok('CLEAN SWEEP is still the authored 30 headshots at 14 — the beat has not spoken',
+    walkEvents.length === 0 && walk.currentPhase.goal === 30
+      && walk.currentPhase.metric === 'headshots' && walk.progress === 14 && !walk.done,
+    `events ${walkEvents.length}, goal ${walk.currentPhase.goal}, progress ${walk.progress}, done ${walk.done}`);
+  walk.bump('headshots', 1); walk.update(0);
+  ok('the 15th headshot fires CLEAN SWEEP\'s beat, once, and the HUD says its line',
+    walkEvents.length === 1 && walkEvents[0].text === m14b.text
+      && walkHeard.length === 1 && walkHeard[0] === m14b.text,
+    `events ${walkEvents.length}, heard ${JSON.stringify(walkHeard)}`);
+  ok('the beat raises the goal to 36 and keeps the 15 headshots already landed',
+    walk.currentPhase.goal === 36 && walk.currentPhase.brief === m14b.revise.brief
+      && walk.currentPhase.metric === 'headshots' && walk.progress === 15 && !walk.done,
+    `goal ${walk.currentPhase.goal}, brief "${walk.currentPhase.brief}", progress ${walk.progress}, done ${walk.done}`);
+  walk.bump('headshots', 20); walk.update(0);
+  ok('30 headshots no longer closes CLEAN SWEEP — the revised goal holds the phase open',
+    walk.progress === 35 && !walk.done && walk.index === m14i,
+    `progress ${walk.progress}, done ${walk.done}, index ${walk.index}`);
+  walk.bump('headshots', 1); walk.update(0);
+  ok('the 36th headshot closes CLEAN SWEEP, as the beat rewrote it',
+    walk.index > m14i && walkEvents.length === 1,
+    `index ${walk.index} (started at ${m14i}), events ${walkEvents.length}`);
 
   // ---- the save: the chain's place survives a reload (1.26.8) -----------
   // The chain is eighteen missions long and the campaign had no save at all:

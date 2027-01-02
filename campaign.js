@@ -90,6 +90,10 @@ export const MISSIONS = [
  * Since 1.26.9 the other two fed metrics carry the same beat: SPEND IT WELL (m5,
  * `upgrades` — a safe-house purchase) and FIELD WORK (m10, `crafts` — a bench
  * craft). Neither is counted by the campaign; both swap to `kills`.
+ *
+ * Since 1.26.10 CLEAN SWEEP (m14) carries a beat at 15 of the 30 `headshots` its
+ * brief asks for, raising the goal to 36 — a beat on the metric HEADHUNTER's is,
+ * with room before the goal rather than a swap.
  */
 export const BEATS = {
   // ---- plain missions: one beat each, the same shape as a set-piece's ----
@@ -142,6 +146,14 @@ export const BEATS = {
   m10: [
     { phase: 0, at: 2, text: 'The workbench is loud — they are at the door.',
       revise: { brief: 'The workbench is loud — clear 14 at the door.', metric: 'kills', goal: 14 } },
+  ],
+  // CLEAN SWEEP (1.26.10) is the second beat on a metric the campaign feeds
+  // itself — HEADHUNTER's `headshots` — and the first with room before its goal:
+  // 15 of the 30 the brief asks for raises the goal to 36 rather than swapping
+  // the metric. Same shape as HEADHUNTER's own beat, a longer walk.
+  m14: [
+    { phase: 0, at: 15, text: 'Half of them are down — the rest are not stopping.',
+      revise: { brief: 'They are not stopping — land 36 headshots.', goal: 36 } },
   ],
   // ---- the set-pieces ----
   m17: [

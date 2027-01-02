@@ -3,6 +3,32 @@
 All notable changes to the Neon Engine and its games.
 Format: [Keep a Changelog](https://keepachangelog.com/). Versioning: [SemVer](https://semver.org/).
 
+## [1.26.10] — 2027-01-02
+
+> **Numbered 1.26.10.** A patch on 1.26.9: CLEAN SWEEP (m14) carries a beat — at 15
+> of its 30 headshots the goal becomes 36. `campaign.js`, `tests/campaign.cjs`.
+
+### Added — a beat on CLEAN SWEEP
+
+1.26.4 gave five plain missions a beat, 1.26.5–1.26.9 gave the rest a swap. m14
+CLEAN SWEEP asks for 30 `headshots` — the metric HEADHUNTER's beat already fires on,
+and one the campaign feeds itself — but it had no beat of its own:
+
+- **m14 CLEAN SWEEP** (`headshots`, goal 30): at 15 headshots the phase becomes
+  `{ brief: 'They are not stopping — land 36 headshots.', goal: 36 }`. The metric is
+  unchanged and the 15 already landed are kept; the goal simply moves out to 36.
+
+### Tested
+
+`tests/campaign.cjs` 227 → **237** assertions: the plain-mission beat table is pinned
+to the ten beats this release ships (m14's `at` 15, goal 36, no spawn, no metric
+swap), and m14 is walked on the shipped chain — 14 headshots leave the authored goal
+30 and no beat, the 15th fires the beat once and the HUD says its line, the goal is
+36 with the 15 kept and the phase open, 30 headshots no longer close it (progress 35,
+still on m14), and the 36th closes it. Mutation: deleting the `m14` entry turns six
+assertions red by name; restored, green. Suite 384 → **394** passed, 0 failed;
+`check-docs` 90/90, `check-meta` and `check-links` clean.
+
 ## [1.26.9] — 2027-01-02
 
 > **Numbered 1.26.9.** A patch on 1.26.8: the other two FED metrics — SPEND IT WELL
